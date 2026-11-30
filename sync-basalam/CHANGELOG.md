@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 1.10.53 - 2026-11-30
+
+### Fixed
+
+- Convert the first frame of up to two GIF images per product to JPEG when syncing to Basalam.
+- Convert BMP images to JPEG and limit remote image downloads on hosts without cURL.
+
 ## 1.10.52 - 2026-11-25
 
 - Store WooCommerce order IDs as unsigned 64-bit integers in Basalam invoice mappings.

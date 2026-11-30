@@ -4,6 +4,7 @@ namespace SyncBasalam\Admin\Product\Data\Services;
 
 use SyncBasalam\Logger\Logger;
 use SyncBasalam\Services\FileUploader;
+use SyncBasalam\Services\ProductGifConverter;
 use SyncBasalam\Jobs\Exceptions\JobException;
 
 defined('ABSPATH') || exit;
@@ -11,16 +12,18 @@ defined('ABSPATH') || exit;
 class PhotoService
 {
     private $fileUploader;
+    private ProductGifConverter $gifConverter;
 
     public function __construct()
     {
         $this->fileUploader = new FileUploader();
+        $this->gifConverter = new ProductGifConverter();
     }
 
     public function getMainPhotoId($product): ?int
     {
         $mainImageId = $product->get_image_id();
-        if (!$mainImageId) return null;
+        if (!$mainImageId || !$this->gifConverter->allowsAttachment($mainImageId)) return null;
 
         $existingPhoto = $this->getExistingPhoto($mainImageId);
         if ($existingPhoto) return $existingPhoto['file_id'];
@@ -43,6 +46,8 @@ class PhotoService
 
         $galleryImageIds = array_slice($galleryImageIds, 0, 20);
         foreach ($galleryImageIds as $imageId) {
+            if (!$this->gifConverter->allowsAttachment($imageId)) continue;
+
             $existingPhoto = $this->getExistingPhoto($imageId);
 
             if ($existingPhoto) {
@@ -65,7 +70,7 @@ class PhotoService
         if (!$imagePathOrUrl) return null;
 
         try {
-            return $this->fileUploader->upload($imagePathOrUrl);
+            return $this->fileUploader->upload($imagePathOrUrl, $this->gifConverter, $imageId);
         } catch (JobException $e) {
             // Preserve retry classification and API details for the queue executor.
             // Wrapping a temporary upload error makes the product operation swallow

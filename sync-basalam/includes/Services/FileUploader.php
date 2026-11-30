@@ -12,14 +12,14 @@ class FileUploader
     private const VIDEO_EXTENSIONS = ['mp4', 'mov', '3gp', 'm4v', 'mkv', 'flv', 'mpg', 'webm', 'mpeg', 'ts', 'avi', 'qt', 'm4a'];
     private const VIDEO_MAX_SIZE = 120 * 1024 * 1024;
 
-    public function upload($filePath)
+    public function upload($filePath, ?ProductGifConverter $gifConverter = null, int $attachmentId = 0)
     {
         return $this->uploadMedia($filePath, [
             'file_type' => 'product.photo',
             'allowed_extensions' => self::PHOTO_EXTENSIONS,
             'max_size' => self::PHOTO_MAX_SIZE,
             'error_label' => 'تصویر',
-        ]);
+        ], $gifConverter, $attachmentId);
     }
 
     public function uploadVideo($filePath)
@@ -32,9 +32,17 @@ class FileUploader
         ]);
     }
 
-    private function uploadMedia(string $filePath, array $config): array
+    private function uploadMedia(
+        string $filePath,
+        array $config,
+        ?ProductGifConverter $gifConverter = null,
+        int $attachmentId = 0
+    ): ?array
     {
-        $preparedFile = $this->prepare($filePath, $config['allowed_extensions'], $config['max_size']);
+        // WordPress's socket transport can leave HTTP chunk framing in streamed files.
+        // Keep photo downloads bounded in memory when cURL is unavailable.
+        $stream = $config['file_type'] !== 'product.photo' || function_exists('curl_init');
+        $preparedFile = $this->prepare($filePath, $config['allowed_extensions'], $config['max_size'], $stream);
 
         if ($preparedFile === false) {
             throw new \RuntimeException('فایل ' . esc_html($config['error_label']) . ' برای آپلود معتبر یا در دسترس نیست.');
@@ -42,11 +50,21 @@ class FileUploader
 
         $pathToUpload = $preparedFile['path'];
         $tmpFile = $preparedFile['tmpFile'] ?? null;
+        $gifFile = null;
         $normalizedFile = null;
 
         try {
             if (!$this->checkFileSize($pathToUpload, $config['max_size'])) {
                 throw new \RuntimeException('حجم فایل ' . esc_html($config['error_label']) . ' بیش از حد مجاز است.');
+            }
+
+            if ($gifConverter !== null) {
+                $jpeg = $gifConverter->prepare($pathToUpload, $attachmentId);
+                if ($jpeg === null) return null;
+                if ($jpeg !== $pathToUpload) {
+                    $gifFile = $jpeg;
+                    $pathToUpload = $jpeg;
+                }
             }
 
             if ($config['file_type'] === 'product.photo') {
@@ -75,11 +93,12 @@ class FileUploader
             return $mediaUploader->uploadPhoto($pathToUpload, $options);
         } finally {
             if ($normalizedFile && file_exists($normalizedFile)) unlink($normalizedFile);
+            if ($gifFile && file_exists($gifFile)) unlink($gifFile);
             if (!empty($preparedFile['isTemp']) && $tmpFile && file_exists($tmpFile)) unlink($tmpFile);
         }
     }
 
-    private function prepare($filePath, array $allowedExtensions, int $maxSize)
+    private function prepare($filePath, array $allowedExtensions, int $maxSize, bool $stream)
     {
         if (filter_var($filePath, FILTER_VALIDATE_URL)) {
             $parsedUrl = parse_url($filePath);
@@ -91,8 +110,8 @@ class FileUploader
             $tmpFile = sys_get_temp_dir() . '/' . uniqid('upload_', true) . '.' . $extension;
             $response = wp_safe_remote_get($filePath, [
                 'timeout' => 600,
-                'stream' => true,
-                'filename' => $tmpFile,
+                'stream' => $stream,
+                'filename' => $stream ? $tmpFile : null,
                 'limit_response_size' => $maxSize + 1,
             ]);
 
@@ -102,6 +121,11 @@ class FileUploader
             }
 
             $statusCode = (int) wp_remote_retrieve_response_code($response);
+            if ($statusCode >= 200 && $statusCode < 300 && !$stream) {
+                $body = wp_remote_retrieve_body($response);
+                if (file_put_contents($tmpFile, $body) !== strlen($body) && file_exists($tmpFile)) unlink($tmpFile);
+            }
+
             if ($statusCode < 200 || $statusCode >= 300 || !file_exists($tmpFile)) {
                 if (file_exists($tmpFile)) unlink($tmpFile);
                 throw new \RuntimeException('دانلود فایل از آدرس مبدا ناموفق بود.');

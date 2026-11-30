@@ -7,14 +7,12 @@ use SyncBasalam\Logger\Logger;
 defined('ABSPATH') || exit;
 
 /**
- * Basalam only accepts jpg, jpeg, png, webp, gif, bmp and jfif images.
- * Media libraries can hold AVIF or other unsupported image files, and the media upload-request
- * endpoint rejects them with 422 «نوع MIME پشتیبانی نمی‌شود».
- * Those files are transcoded to JPEG before the upload starts.
+ * Transcode formats such as BMP and AVIF before Uploadio rejects them.
+ * Product GIFs are handled separately so their conversion can be limited per product.
  */
 class ImageFormatNormalizer
 {
-    public const SUPPORTED_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'jfif'];
+    public const SUPPORTED_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'jfif'];
 
     private const SUPPORTED_MIME_TYPES = [
         'image/jpeg',
@@ -22,9 +20,6 @@ class ImageFormatNormalizer
         'image/png',
         'image/webp',
         'image/gif',
-        'image/bmp',
-        'image/x-ms-bmp',
-        'image/x-windows-bmp',
     ];
 
     private const TARGET_MIME = 'image/jpeg';
