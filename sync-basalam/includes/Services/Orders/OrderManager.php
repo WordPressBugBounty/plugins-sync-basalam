@@ -832,12 +832,17 @@ class OrderManager
             $order = wc_get_order($order_id);
 
             if ($order && $order instanceof \WC_Order) {
-                if (!$order->update_status($status)) {
+                $preserveWooStatus = $status === 'bslm-preparation'
+                    && syncBasalamSettings()->getSettings(SettingsConfig::ORDER_STATUES_TYPE) === 'woocommerce_statuses';
+
+                if ($preserveWooStatus) {
+                    $status = $order->get_status();
+                } elseif (!$order->update_status($status)) {
                     throw new \RuntimeException('WooCommerce could not save the order status.');
                 }
                 return [
                     'success'    => true,
-                    'message'    => 'Order status updated successfully.',
+                    'message'    => $preserveWooStatus ? 'Order retained its WooCommerce status.' : 'Order status updated successfully.',
                     'order_id'   => $order_id,
                     'invoice_id' => $invoice_id,
                     'job'        => $job,

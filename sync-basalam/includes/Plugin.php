@@ -15,7 +15,7 @@ defined('ABSPATH') || exit;
 
 class Plugin
 {
-    public const VERSION = '1.10.53';
+    public const VERSION = '1.10.54';
 
     public function __construct()
     {

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 1.10.54 - 2026-12-06
+
+### Fixed
+
+- Preserve the WooCommerce order status when Basalam confirms an order and WooCommerce statuses are selected.
+
 ## 1.10.53 - 2026-11-30
 
 ### Fixed
