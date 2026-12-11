@@ -11,6 +11,9 @@ defined('ABSPATH') || exit;
 
 class PhotoService
 {
+    /** Basalam rejects a product with more than 20 gallery photos. */
+    private const MAX_GALLERY_PHOTOS = 20;
+
     private $fileUploader;
     private ProductGifConverter $gifConverter;
 
@@ -40,11 +43,10 @@ class PhotoService
     public function getGalleryPhotoIds($product)
     {
         $galleryPhotoIds = [];
-        $galleryImageIds = $product->get_gallery_image_ids();
+        $galleryImageIds = $this->getGalleryImageIds($product);
 
         if (empty($galleryImageIds)) return [];
 
-        $galleryImageIds = array_slice($galleryImageIds, 0, 20);
         foreach ($galleryImageIds as $imageId) {
             if (!$this->gifConverter->allowsAttachment($imageId)) continue;
 
@@ -62,6 +64,31 @@ class PhotoService
         }
 
         return $galleryPhotoIds;
+    }
+
+    /**
+     * Basalam variants have no photo field, so the images of published variations
+     * that are not already the main or a gallery image follow the gallery.
+     */
+    private function getGalleryImageIds($product): array
+    {
+        $imageIds = array_values((array) $product->get_gallery_image_ids());
+        if (!$product->is_type('variable')) return array_slice($imageIds, 0, self::MAX_GALLERY_PHOTOS);
+
+        $knownImageIds = array_flip(array_map('intval', array_merge([$product->get_image_id()], $imageIds)));
+        foreach ($product->get_children() as $variationId) {
+            $variation = wc_get_product($variationId);
+            if (!$variation || $variation->get_status() !== 'publish') continue;
+
+            // The edit context does not fall back to the parent image.
+            $imageId = (int) $variation->get_image_id('edit');
+            if ($imageId <= 0 || isset($knownImageIds[$imageId])) continue;
+
+            $knownImageIds[$imageId] = true;
+            $imageIds[] = $imageId;
+        }
+
+        return array_slice($imageIds, 0, self::MAX_GALLERY_PHOTOS);
     }
 
     private function uploadPhoto(int $imageId)

@@ -1,4 +1,22 @@
 jQuery(document).ready(function ($) {
+  const orderTable = document.querySelector(
+    "#wc-orders-filter > table.wp-list-table.orders, " +
+    "body.post-type-shop_order #posts-filter > table.wp-list-table"
+  );
+
+  if (orderTable) {
+    const tableScroll = document.createElement("div");
+    tableScroll.className = "basalam-order-table-scroll";
+    tableScroll.setAttribute("role", "region");
+    tableScroll.setAttribute("aria-label", "فهرست سفارش‌ها");
+    tableScroll.tabIndex = 0;
+
+    orderTable.before(tableScroll);
+    tableScroll.appendChild(orderTable);
+    // The table now scrolls on its own; the form must not clip the fetch dropdown.
+    if (tableScroll.parentElement) tableScroll.parentElement.classList.add("basalam-order-table-wrapped");
+  }
+
   $(".confirm-order").click(function () {
     if (confirm("آیا از تایید سفارش اطمینان دارید؟")) {
       var orderId = $(this).data("order");

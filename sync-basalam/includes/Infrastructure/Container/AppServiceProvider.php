@@ -16,6 +16,7 @@ use SyncBasalam\Jobs\Types\FindUnmappedProductsJob;
 use SyncBasalam\Jobs\Types\CreateAllProductsJob;
 use SyncBasalam\Jobs\Types\CreateSingleProductJob;
 use SyncBasalam\Jobs\Types\FetchOrdersJob;
+use SyncBasalam\Jobs\Types\ReconcileOpenOrdersJob;
 use SyncBasalam\Jobs\Types\UpdateAllProductsJob;
 use SyncBasalam\Jobs\Types\UpdateSingleProductJob;
 use SyncBasalam\JobsRunner;
@@ -138,6 +139,10 @@ class AppServiceProvider implements ServiceProviderInterface
             );
         });
 
+        $container->singleton(ReconcileOpenOrdersJob::class, function (ContainerInterface $container) {
+            return new ReconcileOpenOrdersJob($container->get(JobManager::class));
+        });
+
         $container->singleton(JobRegistry::class, function (ContainerInterface $container) {
             return new JobRegistry([
                 $container->get(BulkUpdateProductsJob::class),
@@ -147,6 +152,7 @@ class AppServiceProvider implements ServiceProviderInterface
                 $container->get(CreateAllProductsJob::class),
                 $container->get(AutoConnectProductsJob::class),
                 $container->get(FetchOrdersJob::class),
+                $container->get(ReconcileOpenOrdersJob::class),
                 $container->get(FindUnmappedProductsJob::class),
                 $container->get(ArchiveUnmappedProductsJob::class),
             ]);

@@ -26,6 +26,7 @@ class SettingsConfig
     public const SYNC_STATUS_PRODUCT_UPDATE = "sync_status_product_update";
     public const AUTO_FULL_UPDATE_INTERVAL = "auto_full_update_interval";
     public const SYNC_STATUS_ORDER = "sync_status_order";
+    public const REVIEW_LATE_ORDER_STOCK = 'review_late_order_stock';
     public const DEVELOPER_MODE = "developer_mode";
     public const PRICE_CHANGE_VALUE = "price_change_value";
     public const ROUND_PRICE = "round_price";
@@ -96,7 +97,7 @@ class SettingsConfig
 
     public const EDITABLE_SETTINGS = [
         ...self::PRODUCT_SETTINGS,
-        self::ORDER_STATUES_TYPE, self::ORDER_SHIPPING_METHOD,
+        self::ORDER_STATUES_TYPE, self::ORDER_SHIPPING_METHOD, self::REVIEW_LATE_ORDER_STOCK,
         self::CUSTOMER_PREFIX_NAME, self::CUSTOMER_SUFFIX_NAME,
         self::TASKS_PER_MINUTE, self::TASKS_PER_MINUTE_AUTO,
         self::DEVELOPER_MODE,
@@ -117,6 +118,7 @@ class SettingsConfig
             self::SYNC_STATUS_PRODUCT_UPDATE        => false,
             self::AUTO_FULL_UPDATE_INTERVAL         => 48,
             self::SYNC_STATUS_ORDER                 => false,
+            self::REVIEW_LATE_ORDER_STOCK           => 'no',
             self::DEVELOPER_MODE                    => false,
             self::VENDOR_ID                         => null,
             self::IS_VENDOR                         => true,

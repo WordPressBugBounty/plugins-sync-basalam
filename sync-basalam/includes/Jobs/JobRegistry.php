@@ -9,6 +9,7 @@ use SyncBasalam\Jobs\Types\CreateSingleProductJob;
 use SyncBasalam\Jobs\Types\CreateAllProductsJob;
 use SyncBasalam\Jobs\Types\AutoConnectProductsJob;
 use SyncBasalam\Jobs\Types\FetchOrdersJob;
+use SyncBasalam\Jobs\Types\ReconcileOpenOrdersJob;
 use SyncBasalam\Jobs\Types\FindUnmappedProductsJob;
 use SyncBasalam\Jobs\Types\ArchiveUnmappedProductsJob;
 
@@ -42,6 +43,7 @@ class JobRegistry
         $this->register($container->get(CreateAllProductsJob::class));
         $this->register($container->get(AutoConnectProductsJob::class));
         $this->register($container->get(FetchOrdersJob::class));
+        $this->register($container->get(ReconcileOpenOrdersJob::class));
         $this->register($container->get(FindUnmappedProductsJob::class));
         $this->register($container->get(ArchiveUnmappedProductsJob::class));
     }

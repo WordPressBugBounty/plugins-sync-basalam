@@ -3,6 +3,7 @@
 use SyncBasalam\Admin\Product\Category\CategoryOptions;
 use SyncBasalam\Admin\Components\SettingPageComponents;
 use SyncBasalam\Admin\Components\CommonComponents;
+use SyncBasalam\Admin\Settings\SettingsConfig;
 
 defined('ABSPATH') || exit;
 ?>
@@ -238,6 +239,14 @@ defined('ABSPATH') || exit;
                     <div class="basalam-form-group basalam-p">
                         <?php echo CommonComponents::renderLabelWithTooltip('وضعیت سفارش های باسلام', ' در صورتی که وضعیت سفارش ، وضعیت های اختصاصی ووسلام باشد امکان مدیریت سفارش(تایید سفارش ، لغو سفارش ، ارسال کد رهگیری و...) از صفحه ویرایش سفارش وجود دارد ، در غیر این صورت سفارشات باسلام با وضعیت پیشفرض ووکارس "در حال انجام" به ووکامرس اضافه میشود.'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- HTML built and escaped inside the component/callback. ?>
                         <?php SettingPageComponents::renderOrderStatus(); ?>
+                    </div>
+                    <div class="basalam-form-group basalam-p">
+                        <label for="basalam-review-late-stock">موجودی سفارش‌هایی که بعد از ارسال وارد می‌شوند</label>
+                        <?php $reviewLateStock = syncBasalamSettings()->getSettings(SettingsConfig::REVIEW_LATE_ORDER_STOCK); ?>
+                        <select id="basalam-review-late-stock" class="basalam-select" name="sync_basalam_settings[<?php echo esc_attr(SettingsConfig::REVIEW_LATE_ORDER_STOCK); ?>]">
+                            <option value="no" <?php selected($reviewLateStock, 'no'); ?>>کسر خودکار موجودی</option>
+                            <option value="yes" <?php selected($reviewLateStock, 'yes'); ?>>ابتدا موجودی را بررسی می‌کنم</option>
+                        </select>
                     </div>
                     <div class="basalam-form-group basalam-p">
                         <?php echo CommonComponents::renderLabelWithTooltip('روش حمل و نقل سفارشات', 'روش حمل و نقل پیش‌فرض برای سفارشات باسلام. "حمل و نقل باسلام" نام روش را از باسلام می‌گیرد. یا می‌توانید یکی از روش‌های حمل و نقل فعال ووکامرس را انتخاب کنید.'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- HTML built and escaped inside the component/callback. ?>

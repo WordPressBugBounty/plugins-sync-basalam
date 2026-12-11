@@ -138,7 +138,7 @@ class OrderManager
         ]);
     }
 
-    public static function createOrderWoo($params)
+    public static function createOrderWoo($params, ?string $eventStatus = null)
     {
         $payment_id = $params['payment_id'] ?? null;
         $invoice_id = $params['invoice_id'] ?? null;
@@ -241,7 +241,7 @@ class OrderManager
                 return self::orderStorageUnavailable('The order mapping schema migration has not completed.');
             }
 
-            return self::createOrderWooLocked($params, $invoice_id, $payment_id, $user_id, $city_id, $province_id, $table_name, $existingOrderId);
+            return self::createOrderWooLocked($params, $invoice_id, $payment_id, $user_id, $city_id, $province_id, $table_name, $existingOrderId, $eventStatus);
         } finally {
             // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Named MySQL advisory lock; no object cache applicable.
             $wpdb->query(
@@ -397,7 +397,7 @@ class OrderManager
         }
     }
 
-    private static function createOrderWooLocked($params, $invoice_id, $payment_id, $user_id, $city_id, $province_id, $table_name, $staleOrderId)
+    private static function createOrderWooLocked($params, $invoice_id, $payment_id, $user_id, $city_id, $province_id, $table_name, $staleOrderId, ?string $eventStatus)
     {
         global $wpdb;
 
@@ -409,13 +409,7 @@ class OrderManager
         $completed = false;
         try {
 
-            $vendor_id = syncBasalamSettings()->getSettings(SettingsConfig::VENDOR_ID);
-
-            $api_url = sprintf(Endpoints::ORDER_DETAIL, $vendor_id, $invoice_id);
-
-            $apiServiceManager = syncBasalamContainer()->get(ApiServiceManager::class);
-
-            $response = $apiServiceManager->get($api_url);
+            $response = self::fetchInvoice($invoice_id);
 
             if (isset($response['success']) && !$response['success']) {
                 Logger::error("درخواست API ناموفق بود: " . ($response['error'] ?? 'خطای نامشخص'));
@@ -638,21 +632,17 @@ class OrderManager
 
             $orderStatusType = syncBasalamSettings()->getSettings(SettingsConfig::ORDER_STATUES_TYPE);
 
-            $status_map = [
-                3067 => 'bslm-rejected',
-                3739 => 'bslm-wait-vendor',
-                3237 => 'bslm-preparation',
-                3238 => 'bslm-shipping',
-                3195 => 'bslm-completed',
-                3233 => 'bslm-rejected',
-            ];
-            $status_id = $data['status']['id'] ?? null;
+            $marketStatus = self::statusFromBasalam($data['status']['id'] ?? null);
+            $lateStatuses = ['bslm-shipping', 'bslm-completed'];
+            if (syncBasalamSettings()->getSettings(SettingsConfig::REVIEW_LATE_ORDER_STOCK) === 'yes'
+                && (in_array($marketStatus, $lateStatuses, true) || in_array($eventStatus, $lateStatuses, true))) {
+                OrderStockReview::hold($order);
+            }
 
             if ($orderStatusType == 'woocommerce_statuses') {
                 $order->set_status('processing');
             } else {
-                $order_status = $status_map[$status_id] ?? 'bslm-wait-vendor';
-                $order->set_status($order_status);
+                $order->set_status($marketStatus ?? 'bslm-wait-vendor');
             }
 
             $purchase_count = $data['customer_data']['purchase_count'] ?? 0;
@@ -790,6 +780,74 @@ class OrderManager
         }
     }
 
+    private static function fetchInvoice($invoiceId): array
+    {
+        $vendorId = syncBasalamSettings()->getSettings(SettingsConfig::VENDOR_ID);
+        $api = syncBasalamContainer()->get(ApiServiceManager::class);
+        return $api->get(sprintf(Endpoints::ORDER_DETAIL, $vendorId, $invoiceId));
+    }
+
+    private static function statusFromBasalam($id): ?string
+    {
+        $statuses = [
+            '3067' => 'bslm-rejected',
+            '3739' => 'bslm-wait-vendor',
+            '3237' => 'bslm-preparation',
+            '3238' => 'bslm-shipping',
+            '3195' => 'bslm-completed',
+            '3233' => 'bslm-rejected',
+        ];
+        return is_scalar($id) ? ($statuses[(string) $id] ?? null) : null;
+    }
+
+    public static function reconcileStatus($invoiceId, int $orderId): bool
+    {
+        $order = wc_get_order($orderId);
+        if (!$order instanceof \WC_Order) {
+            throw new \RuntimeException('سفارش ووکامرس پیدا نشد.');
+        }
+        $from = $order->get_status();
+        if (!in_array($from, ['bslm-wait-vendor', 'bslm-preparation', 'bslm-shipping'], true)) {
+            return false;
+        }
+
+        // The parcel list can describe only one shipment of a multi-parcel order.
+        $response = self::fetchInvoice($invoiceId);
+        $invoice = json_decode($response['body'] ?? '', true);
+        $target = self::statusFromBasalam($invoice['status']['id'] ?? null);
+        if (empty($response['success']) || (string) ($invoice['id'] ?? '') !== (string) $invoiceId || $target === null) {
+            throw new \RuntimeException('وضعیت فاکتور از باسلام تأیید نشد.');
+        }
+        if ($from === $target) {
+            return false;
+        }
+
+        // An intermediate response may be stale. Also avoid overwriting a status
+        // that changed while the marketplace request was in flight.
+        $order->get_data_store()->read($order);
+        if ($order->get_status() !== $from || self::isEarlierActiveStatus($from, $target)) {
+            return false;
+        }
+        if (!$order->update_status($target, 'وضعیت سفارش از باسلام بررسی و همگام شد.')) {
+            throw new \RuntimeException('ذخیره وضعیت سفارش ووکامرس انجام نشد.');
+        }
+        return true;
+    }
+
+    private static function isEarlierActiveStatus(string $current, string $target): bool
+    {
+        $progress = [
+            'bslm-wait-vendor' => 0,
+            'bslm-preparation' => 1,
+            'bslm-shipping' => 2,
+            'bslm-completed' => 3,
+            'bslm-rejected' => 3,
+        ];
+        return isset($progress[$current], $progress[$target])
+            && $progress[$target] < $progress[$current]
+            && $progress[$target] < 3;
+    }
+
     public static function cancelOrderWoo($invoice_id)
     {
         return self::updateOrderStatus($invoice_id, 'bslm-rejected', 'bslm-rejected');
@@ -812,7 +870,7 @@ class OrderManager
 
     public static function updateOrderStatus($invoice_id, $status, $job = null)
     {
-        $create_result = self::createOrderWoo(['invoice_id' => $invoice_id]);
+        $create_result = self::createOrderWoo(['invoice_id' => $invoice_id], $status);
         if (empty($create_result['success'])) {
             return $create_result;
         }
@@ -835,9 +893,10 @@ class OrderManager
                 $preserveWooStatus = $status === 'bslm-preparation'
                     && syncBasalamSettings()->getSettings(SettingsConfig::ORDER_STATUES_TYPE) === 'woocommerce_statuses';
 
+                $preserveWooStatus = $preserveWooStatus || self::isEarlierActiveStatus($order->get_status(), $status);
                 if ($preserveWooStatus) {
                     $status = $order->get_status();
-                } elseif (!$order->update_status($status)) {
+                } elseif ($order->get_status() !== $status && !$order->update_status($status)) {
                     throw new \RuntimeException('WooCommerce could not save the order status.');
                 }
                 return [
@@ -875,13 +934,13 @@ class OrderManager
 
     public static function getPlaceholderProductId()
     {
-        $placeholder_name = 'این محصول در سایت شما تعریف نشده است ، برای مشاهده جزییات به باسلام مراجعه کنید';
-        $product_id = self::productExistsByTitle($placeholder_name);
+        $product_id = wc_get_product_id_by_sku(self::PLACEHOLDER_SKU)
+            ?: self::productExistsByTitle(self::PLACEHOLDER_NAME);
         if (!$product_id) {
             $product = new \WC_Product_Simple();
-            $product->set_name($placeholder_name);
+            $product->set_name(self::PLACEHOLDER_NAME);
             $product->set_status('draft');
-            $product->set_sku('placeholder-basalam-product');
+            $product->set_sku(self::PLACEHOLDER_SKU);
             $product->save();
             $product_id = $product->get_id();
         }
@@ -891,14 +950,23 @@ class OrderManager
 
     public static function getWooProductSimpleId($sync_basalam_product_id)
     {
-        $product = get_posts([
+        $key = ProductMetaKey::basalamProductId();
+        $lookup = [
             'post_type'      => 'product',
-            'meta_key'       => ProductMetaKey::basalamProductId(),
             'meta_value'     => $sync_basalam_product_id,
-            'posts_per_page' => 1,
-        ]);
+            'posts_per_page' => 2,
+        ];
+        $current = get_posts($lookup + ['meta_key' => $key]);
+        if ($current) {
+            return count($current) === 1 ? $current[0]->ID : null;
+        }
 
-        return !empty($product) ? $product[0]->ID : null;
+        $aliases = get_posts($lookup + ['meta_key' => ProductMetaKey::basalamOrderProductAlias()]);
+        if (count($aliases) !== 1 || !get_post_meta($aliases[0]->ID, $key, true)) {
+            return null;
+        }
+        $product = wc_get_product($aliases[0]->ID);
+        return $product && $product->is_type('simple') ? $product->get_id() : null;
     }
 
     public static function getWooProductVariableId($sync_basalam_product_variant_id)
@@ -928,6 +996,17 @@ class OrderManager
         );
 
         return $product_id ? $product_id : false;
+    }
+
+    public const PLACEHOLDER_SKU = 'placeholder-basalam-product';
+    private const PLACEHOLDER_NAME = 'این محصول در سایت شما تعریف نشده است ، برای مشاهده جزییات به باسلام مراجعه کنید';
+
+    public static function isPlaceholderProduct(\WC_Product $product): bool
+    {
+        return $product->get_sku() === self::PLACEHOLDER_SKU
+            || ($product->is_type('simple') && $product->get_status() === 'draft'
+                && $product->get_name() === self::PLACEHOLDER_NAME && !$product->managing_stock()
+                && !$product->get_meta(ProductMetaKey::basalamProductId()));
     }
 
     public const BASALAM_ITEM_NAME_META_KEY = '_sync_basalam_item_name';

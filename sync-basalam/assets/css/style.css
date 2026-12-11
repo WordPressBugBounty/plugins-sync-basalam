@@ -2357,6 +2357,28 @@ input[type="number"]::-webkit-outer-spin-button {
   -o-border-radius: 5px;
 }
 
+/*
+ * Contain the order list on first paint, before order.js wraps the table.
+ * Body classes instead of :has(): phones in desktop mode often run browsers
+ * without :has(), and an uncontained table widens the page so the admin menu
+ * background shows as a black stripe until the script runs.
+ */
+body.woocommerce_page_wc-orders #wc-orders-filter,
+body.edit-php.post-type-shop_order #posts-filter {
+  clear: both;
+  max-width: 100%;
+  overflow-x: auto;
+}
+body.woocommerce_page_wc-orders #wc-orders-filter.basalam-order-table-wrapped,
+body.edit-php.post-type-shop_order #posts-filter.basalam-order-table-wrapped {
+  overflow-x: visible;
+}
+.basalam-order-table-scroll {
+  clear: both;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
 .order-status.status-bslm-wait-vendor,
 .order-status.status-bslm-rejected,
 .order-status.status-bslm-shipping,

@@ -58,7 +58,15 @@ class BasalamItemMeta
         if ($url !== '') {
             echo '<tr><th>لینک محصول در باسلام:</th><td><a href="' . $url . '" target="_blank" rel="noopener noreferrer">مشاهده محصول در باسلام</a></td></tr>';
         }
-        echo '</table></div>';
+        echo '</table>';
+        if (!wp_doing_ajax() && $product && OrderManager::isPlaceholderProduct($product)
+            && !$item->get_meta('_reduced_stock') && current_user_can('edit_shop_order', $item->get_order_id())) {
+            $field = 'sync_basalam_order_item_product[' . (int) $itemId . ']';
+            echo '<label>اتصال این قلم به شناسه محصول یا تنوع ووکامرس ';
+            echo '<input type="number" min="1" step="1" name="' . esc_attr($field) . '">';
+            echo '</label><p>با به‌روزرسانی سفارش، اتصال ذخیره می‌شود و موجودی این قلم تغییر نمی‌کند.</p>';
+        }
+        echo '</div>';
     }
 
     private static function isOrderEditorRequest(): bool

@@ -2,6 +2,49 @@
 
 ## Unreleased
 
+## 1.10.59 - 2026-12-11
+
+### Fixed
+
+- Send every single-frame GIF of a product to Basalam; the two-image limit now applies only to animated GIFs.
+- Add the images of published variations to the product gallery on Basalam, after the gallery images and up to Basalam's 20-photo limit.
+
+## 1.10.58 - 2026-12-11
+
+### Fixed
+
+- Saving a WooCommerce product whose Basalam ID was lost no longer creates a second Basalam product. The product is reconnected to the single unmapped Basalam listing with the same name (ignoring emoji, symbols and dimensions); a product that still carries its former Basalam status is left for the seller to reconnect.
+- Basalam order checks skip an invoice whose status cannot be confirmed instead of replaying the whole page.
+- Contain the order list on first paint without `:has()`, restoring the wait-vendor and rejected status labels and rendering the order check control once.
+
+### Added
+
+- Reconcile open Basalam orders (waiting, preparation, shipping) against their invoices every three hours, so completed orders move to completed without the webhook or the order check button.
+
+## 1.10.57 - 2026-12-08
+
+### Fixed
+
+- Make the late-order stock preference editable and use the invoice mapping to recognize older orders in the order editor.
+
+## 1.10.56 - 2026-12-08
+
+### Fixed
+
+- Reconcile active WooSalam order statuses against Basalam invoices during order checks. Older orders can be checked from the order editor.
+- Contain order table overflow from the first render on HPOS and legacy order lists.
+
+### Added
+
+- Let stores review stock before auto-reduction for orders first imported after shipment or completion.
+- Repair unmatched order items without changing existing amounts or stock, and retain confirmed historical IDs for simple products.
+
+## 1.10.55 - 2026-12-06
+
+### Fixed
+
+- Keep wide WooCommerce order tables horizontally scrollable without widening the WordPress admin page on narrow desktop viewports.
+
 ## 1.10.54 - 2026-12-06
 
 ### Fixed

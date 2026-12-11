@@ -25,6 +25,11 @@ class ProductMetaKey
         return self::build(self::PRODUCT_ID, $vendorId);
     }
 
+    public static function basalamOrderProductAlias(): string
+    {
+        return self::build('_sync_basalam_order_product_alias');
+    }
+
     public static function basalamProductSyncStatus($vendorId = null): string
     {
         return self::build(self::PRODUCT_SYNC_STATUS, $vendorId);

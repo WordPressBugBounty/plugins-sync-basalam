@@ -4,7 +4,7 @@ Tags: woocommerce, basalam, woosalam, integration
 Requires at least: 6.0  
 Tested up to: 7.0
 Requires PHP: 7.4 
-Stable tag: 1.10.54
+Stable tag: 1.10.59
 License: GPL-2.0-or-later  
 License URI: https://www.gnu.org/licenses/gpl-2.0.html  
 
@@ -146,6 +146,26 @@ API calls use HTTPS. Authenticated operations use the configured account and che
 1. تنظیمات اولیه افزونه در وردپرس
 
 == Changelog ==
+
+= 1.10.59 =
+* Send every single-frame GIF of a product to Basalam; the two-image limit now applies only to animated GIFs.
+* Add the images of published variations to the product gallery on Basalam, up to Basalam's 20-photo limit.
+
+= 1.10.58 =
+* جلوگیری از ساخت محصول تکراری در باسلام هنگام ذخیرهٔ محصولی که اتصالش از دست رفته است؛ در صورت وجود محصول قبلی با همان نام، به همان وصل می‌شود.
+* تطبیق خودکار و دوره‌ای وضعیت سفارش‌های باز باسلام (از جمله تکمیل سفارش) بدون نیاز به دکمه.
+* رفع خط سیاه صفحهٔ سفارش‌ها در حالت دسکتاپ گوشی پیش از بارگذاری کامل صفحه.
+
+= 1.10.57 =
+* Save the late-order stock preference and show the reconciliation action for mapped legacy orders.
+
+= 1.10.56 =
+* Reconcile open order statuses with the Basalam invoice, including an order editor action for older orders.
+* Review stock before reducing it when a late shipment is first imported, and reconnect unmatched order items from the editor.
+* Contain wide order tables before JavaScript loads.
+
+= 1.10.55 =
+* در صفحه سفارش‌های ووکامرس، اسکرول افقی در عرض‌های کم به خود جدول محدود می‌شود.
 
 = 1.10.54 =
 * Preserve the WooCommerce order status when Basalam confirms an order and WooCommerce statuses are selected.

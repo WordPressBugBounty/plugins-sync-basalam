@@ -148,7 +148,7 @@ class AdminRegistrar implements RegistrarInterface
         UnmappedProductsAlert::registerHooks();
 
         // Order Check Buttons (HPOS)
-        \add_action("woocommerce_order_list_table_extra_tablenav", [OrderPageComponents::class, "renderCheckOrdersButton"], 20, 1);
+        \add_action("woocommerce_order_list_table_extra_tablenav", [OrderPageComponents::class, "renderCheckOrdersButton"], 20, 2);
 
         // Order Check Buttons (Traditional CPT - uses same hook as product filter)
         \add_action("restrict_manage_posts", [OrderPageComponents::class, "renderCheckOrdersButtonTraditional"]);

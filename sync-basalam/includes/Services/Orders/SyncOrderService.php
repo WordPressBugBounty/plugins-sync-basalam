@@ -44,7 +44,18 @@ class SyncOrderService
                     Logger::error("خطا در ایجاد سفارش {$invoiceId}: " . $errorMsg);
                     $errors[] = "سفارش {$invoiceId}: " . $errorMsg;
                 } elseif (empty($result['created'])) {
-                    $skipped++;
+                    // The order is already saved. A status that cannot be confirmed now is
+                    // retried by the scheduled reconcile; it must not replay the whole page.
+                    try {
+                        if (OrderManager::reconcileStatus($invoiceId, (int) $result['order_id'])) {
+                            $synced++;
+                        } else {
+                            $skipped++;
+                        }
+                    } catch (\Throwable $e) {
+                        $skipped++;
+                        Logger::warning("وضعیت سفارش {$invoiceId} از باسلام تطبیق داده نشد: " . $e->getMessage());
+                    }
                 } else {
                     $synced++;
                     Logger::info("سفارش {$invoiceId} با موفقیت ایجاد شد.");

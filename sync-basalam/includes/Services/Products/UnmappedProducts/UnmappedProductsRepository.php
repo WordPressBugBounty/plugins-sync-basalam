@@ -243,6 +243,31 @@ class UnmappedProductsRepository
         ));
     }
 
+    /**
+     * ردیف‌های باز گزارش (برای پیدا کردن محصول قبلی همین کالا پیش از ساخت خودکار).
+     *
+     * @return array<object{id:int, basalam_product_id:int, title:string}>
+     */
+    public function openRows(string $vendorId, int $limit = 5000): array
+    {
+        global $wpdb;
+
+        $table = self::tableName();
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Existence check of the plugin's own table.
+        if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table))) !== $table) return [];
+
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Custom plugin table; values prepared and result bounded.
+        return (array) $wpdb->get_results($wpdb->prepare(
+            "SELECT id, basalam_product_id, title FROM {$table}
+             WHERE vendor_id = %s AND state IN (%s, %s)
+             ORDER BY id ASC LIMIT %d",
+            $vendorId,
+            self::STATE_OPEN,
+            self::STATE_FAILED,
+            max(1, $limit)
+        ));
+    }
+
     public function find(int $id): ?object
     {
         global $wpdb;

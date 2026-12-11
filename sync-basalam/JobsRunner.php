@@ -8,6 +8,7 @@ use SyncBasalam\Logger\Logger;
 use SyncBasalam\Registrar\AdminRegistrar;
 use SyncBasalam\Services\Api\CircuitBreaker;
 use SyncBasalam\Services\AsyncWorkerHealth;
+use SyncBasalam\Services\Orders\ScheduledOrderReconcile;
 use SyncBasalam\Services\Products\UnmappedProducts\ScheduledUnmappedScan;
 
 defined('ABSPATH') || exit;
@@ -35,6 +36,7 @@ class JobsRunner
     private $CheckHttpBlockService;
     private $workerHealth;
     private $unmappedScanScheduler;
+    private $orderReconcileScheduler;
     private $jobScheduler;
     private bool $isAsyncBatch = false;
 
@@ -45,7 +47,8 @@ class JobsRunner
         $CheckHttpBlockService,
         ?AsyncWorkerHealth $workerHealth = null,
         ?ScheduledUnmappedScan $unmappedScanScheduler = null,
-        ?FairJobScheduler $jobScheduler = null
+        ?FairJobScheduler $jobScheduler = null,
+        ?ScheduledOrderReconcile $orderReconcileScheduler = null
     ) {
         add_action('wp_ajax_' . self::ASYNC_ACTION, [$this, 'handleAsyncRequest']);
         add_action('wp_ajax_nopriv_' . self::ASYNC_ACTION, [$this, 'handleAsyncRequest']);
@@ -63,6 +66,7 @@ class JobsRunner
         $this->CheckHttpBlockService = $CheckHttpBlockService;
         $this->workerHealth = $workerHealth ?? new AsyncWorkerHealth();
         $this->unmappedScanScheduler = $unmappedScanScheduler ?? new ScheduledUnmappedScan();
+        $this->orderReconcileScheduler = $orderReconcileScheduler ?? new ScheduledOrderReconcile();
         $this->jobScheduler = $jobScheduler ?? new FairJobScheduler();
     }
 
@@ -82,6 +86,18 @@ class JobsRunner
         }
     }
 
+    /** Due periodic work (daily product scan, open order reconcile) only enqueues jobs. */
+    private function processSchedules(): void
+    {
+        $this->unmappedScanScheduler->process();
+
+        try {
+            $this->orderReconcileScheduler->process();
+        } catch (\Throwable $e) {
+            Logger::warning('زمان‌بندی تطبیق وضعیت سفارش‌های باسلام انجام نشد.', ['error' => $e->getMessage()]);
+        }
+    }
+
     private function detectInterruptedWorker(): void
     {
         $job = $this->jobManager->getStaleProcessingJob(self::STALE_PROCESSING_TIMEOUT_SECONDS);
@@ -98,7 +114,7 @@ class JobsRunner
 
         if ($this->CheckHttpBlockService->SyncBasalamHttpBlock()) return;
         // A due daily scan must also wake an otherwise empty queue, without WP-Cron.
-        $this->unmappedScanScheduler->process();
+        $this->processSchedules();
         $isNewJob = function_exists('current_filter') && current_filter() === 'sync_basalam_job_created';
         if ($isNewJob) $this->scheduleRecovery();
         if (!$isNewJob && $this->hasActiveAsyncLease(self::ASYNC_IDLE_PROBE_TRANSIENT)) return;
@@ -255,7 +271,7 @@ class JobsRunner
         if (!$this->jobExecutor->acquireGlobalJobsLock(0)) return false;
 
         try {
-            $this->unmappedScanScheduler->process();
+            $this->processSchedules();
             return $this->runEligibleJobs();
         } finally {
             $this->jobExecutor->releaseGlobalJobsLock();
@@ -283,7 +299,7 @@ class JobsRunner
         try {
             $this->workerHealth->recordWorkerStarted($source);
             if ($source === 'async') $this->workerHealth->observeAsyncEnvironment();
-            $this->unmappedScanScheduler->process();
+            $this->processSchedules();
             while (microtime(true) < $deadline) {
                 if (!$this->jobManager->hasPendingOrStaleProcessingJobs(self::STALE_PROCESSING_TIMEOUT_SECONDS)) {
                     break;

@@ -44,6 +44,7 @@ function sync_basalam_cleanup_runtime_data(): void
         [
             'sync_basalam_%_last_run',
             'sync_basalam_unmapped_scan_next_run',
+            'sync_basalam_order_reconcile_next_run',
             'sync_basalam_jobs_runner_fair_schedule',
             'sync_basalam_last_creatable_product_id',
             'CreateSingleProduct_%_batch_%',

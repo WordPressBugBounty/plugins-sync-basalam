@@ -3,6 +3,7 @@
 namespace SyncBasalam\Registrar\ProductListeners;
 
 use SyncBasalam\JobManager;
+use SyncBasalam\Services\Products\AutomaticCreateGuard;
 use SyncBasalam\Utilities\ProductMetaKey;
 use SyncBasalam\Services\VendorSyncPolicy;
 
@@ -24,6 +25,11 @@ class CreateWooProduct extends ProductListenerAbstract
         if (!$this->isAvailableProduct($productId)) return;
 
         if (!$this->jobManager->hasProductJobInProgress($productId, 'sync_basalam_create_single_product')) {
+            // A product that was already on Basalam must not get a second listing.
+            $decision = (new AutomaticCreateGuard(null, null, $this->jobManager))
+                ->decide((int) $productId, (string) get_post_field('post_title', $productId, 'raw'));
+            if ($decision !== AutomaticCreateGuard::CREATE) return;
+
             $this->jobManager->createJob(
                 'sync_basalam_create_single_product',
                 'pending',
