@@ -9,6 +9,7 @@ final class RefundService
 {
     private const HOOK = 'sync_basalam_salampay_reconcile_refund';
     private const META = '_salampay_refunds';
+    private const CANCEL_STATUSES = ['cancelled', 'bslm-rejected'];
     private static array $contexts = [];
     private static ?array $settling = null;
 
@@ -23,7 +24,7 @@ final class RefundService
         }
     }
 
-    public static function request(int $orderId, $amount = null, string $reason = '')
+    public static function request(int $orderId, $amount = null, string $reason = '', bool $onCancellation = false)
     {
         $lease = OrderLock::acquire($orderId);
         if (!$lease) {
@@ -71,7 +72,27 @@ final class RefundService
             if (trim((string) (Settings::all()['client_secret'] ?? '')) === '') {
                 return self::error('config', __('درگاه سلام‌پی تنظیم نشده است.', 'sync-basalam'));
             }
-            $refundReference = random_int(1000000000000, 9007199254740991);
+            $client = Settings::client();
+            $status = $order->get_status();
+            $localRemaining = (float) $order->get_remaining_refund_amount();
+            if ($status === 'bslm-rejected') {
+                $paymentId = (int) ($order->get_meta('_salampay_payment_id') ?: $order->get_transaction_id());
+                $check = self::checkBasalamCancellation($client, $reference, $paymentId, $requested, $records);
+                if (is_wp_error($check)) {
+                    return $check;
+                }
+            }
+            $refundReference = RefundReference::reserve($client, $records);
+            if (is_wp_error($refundReference)) {
+                return $refundReference;
+            }
+            $order = wc_get_order($orderId);
+            if (!$order || $order->get_payment_method() !== 'salampay' || (int) $order->get_meta('_salampay_reference_id') !== $reference
+                || $order->get_currency() !== $currency || $order->get_status() !== $status
+                || (float) $order->get_remaining_refund_amount() !== $localRemaining
+                || ($onCancellation && (!in_array($status, self::CANCEL_STATUSES, true) || !self::autoRefundEnabled()))) {
+                return self::error('changed', __('سفارش هنگام استعلام تغییر کرد؛ بازگشت وجه ارسال نشد.', 'sync-basalam'));
+            }
             $description = sanitize_text_field($reason) ?: sprintf(__('بازگشت وجه سفارش #%d', 'sync-basalam'), $orderId);
             $records[$refundReference] = [
                 'reference' => $refundReference, 'amount' => $requested, 'currency' => $currency,
@@ -83,7 +104,7 @@ final class RefundService
             $order->update_meta_data(self::META, $records);
             $order->save(); // Persist before the network call; a lost response is never retried as a new POST.
             self::schedule($orderId);
-            $result = Settings::client()->refund([
+            $result = $client->refund([
                 'pay_reference_id' => $reference, 'reference_id' => $refundReference,
                 'amount' => $requested, 'description' => $description,
             ]);
@@ -113,19 +134,69 @@ final class RefundService
 
     public static function cancelled(int $orderId): void
     {
-        if ((Settings::all()['auto_refund_cancelled'] ?? 'no') !== 'yes') {
-            return;
-        }
         $order = wc_get_order($orderId);
         // is_paid() is false after a paid order changes to cancelled.
-        if (!$order || $order->get_payment_method() !== 'salampay' || !$order->get_date_paid()
+        if (!$order || !$order->has_status(self::CANCEL_STATUSES) || $order->get_payment_method() !== 'salampay'
+            || (!$order->get_date_paid() && !$order->get_meta('_salampay_paid'))
             || (float) $order->get_remaining_refund_amount() <= 0) {
             return;
         }
-        $result = self::request($orderId, null, __('بازگشت مانده وجه سفارش لغوشده', 'sync-basalam'));
+        if (!self::autoRefundEnabled()) {
+            $order->add_order_note(__('بازگشت خودکار وجه سلام‌پی خاموش است؛ برای این لغو درخواست بازگشت وجه ارسال نشد. در صورت نیاز، از همین سفارش درخواست بازگشت وجه ثبت کنید.', 'sync-basalam'));
+            return;
+        }
+        $result = self::request($orderId, null, __('بازگشت مانده وجه سفارش لغوشده', 'sync-basalam'), true);
         if (is_wp_error($result)) {
             $order->add_order_note($result->get_error_message());
         }
+    }
+
+    private static function autoRefundEnabled(): bool
+    {
+        return (Settings::all()['auto_refund_cancelled'] ?? 'no') === 'yes';
+    }
+
+    private static function checkBasalamCancellation(ApiClient $client, int $reference, int $paymentId, int $amount, array $records)
+    {
+        $review = self::error('ledger', __('سوابق بازگشت وجه این سفارش در سلام‌پی نیاز به بررسی دارد؛ درخواست تازه‌ای ارسال نشد.', 'sync-basalam'));
+        if ($paymentId <= 0) {
+            return $review;
+        }
+        $cursor = '';
+        $seen = [];
+        for ($i = 0; $i < 5; $i++) {
+            $result = $client->refundsForPayment($reference, $paymentId, $cursor);
+            if (!is_array($result) || !is_array($result['items'] ?? null) || !is_bool($result['has_next_page'] ?? null)) {
+                return $review;
+            }
+            foreach ($result['items'] as $refund) {
+                $ref = $refund['reference_id'] ?? null;
+                if (!PaymentService::positiveInteger($ref) || !PaymentService::integerEquals($refund['pay_id'] ?? null, $paymentId)
+                    || PaymentService::statusValue($refund['action'] ?? null) !== '1'
+                    || !in_array(PaymentService::statusName($refund['action'] ?? null), ['', 'GIVING_TO_USER'], true)
+                    || !isset($records[$ref]) || isset($seen[$ref]) || !PaymentService::integerEquals($refund['amount'] ?? null, (int) $records[$ref]['amount'])) {
+                    return $review;
+                }
+                $seen[$ref] = true;
+                $remoteStatus = $refund['status'] ?? null;
+                $matches = $records[$ref]['status'] === 'succeeded'
+                    ? PaymentService::statusValue($remoteStatus) === '3'
+                    : in_array(PaymentService::statusName($remoteStatus), ['FAILED', 'CANCELLED', 'CANCELED', 'REJECTED'], true);
+                if (!$matches) {
+                    return $review;
+                }
+            }
+            $next = $result['next_cursor'] ?? '';
+            if (!$result['has_next_page'] && $next === '') {
+                $eligibility = $client->canRefund($reference, $amount);
+                return is_array($eligibility) && ($eligibility['can_refund'] ?? false) === true ? true : $review;
+            }
+            if (!$result['has_next_page'] || !is_string($next) || $next === '' || $next === $cursor) {
+                return $review;
+            }
+            $cursor = $next;
+        }
+        return $review;
     }
 
     public static function adminDetails($order): void

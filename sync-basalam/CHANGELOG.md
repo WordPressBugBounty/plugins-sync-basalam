@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 1.10.60 - 2026-12-19
+
+- Read Salam Pay session expiry in Tehran time, and verify that an expired link is unpaid before issuing a new one.
+- Reserve supported refund references, skip references already in use, and check the provider's refund history before refunding a Basalam cancellation. Automatic refunds remain opt-in.
+- Apply the configurable Salam Pay order minimum at checkout and accept Persian and Arabic digits in the setting.
+
 ## 1.10.59 - 2026-12-11
 
 ### Fixed

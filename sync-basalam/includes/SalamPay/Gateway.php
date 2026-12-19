@@ -24,7 +24,36 @@ final class Gateway extends \WC_Payment_Gateway
 
     public function is_available()
     {
-        return Settings::configured() && Money::supports(get_woocommerce_currency()) && parent::is_available();
+        $orderId = absint(get_query_var('order-pay'));
+        $order = $orderId ? wc_get_order($orderId) : null;
+        $currency = $order ? $order->get_currency() : get_woocommerce_currency();
+        if (!Settings::configured() || !Money::supports($currency) || !parent::is_available()) {
+            return false;
+        }
+        if ($order && $order->get_payment_method() === $this->id && $order->get_meta('_salampay_session_key')
+            && $order->get_meta('_salampay_session_state') !== 'declined') {
+            return true; // Let the customer resume or check the existing attempt.
+        }
+        if (!$order && (!WC()->cart || WC()->cart->is_empty())) {
+            return true;
+        }
+        try {
+            return Money::rial($order ? $order->get_total() : WC()->cart->get_total('edit'), $currency) >= Settings::minimumRial();
+        } catch (\InvalidArgumentException $e) {
+            return false;
+        }
+    }
+
+    public function validate_minimum_rial_field($key, $value)
+    {
+        if ($value === null) {
+            return $this->get_option($key);
+        }
+        $minimum = Settings::parseMinimumRial($value);
+        if ($minimum === null) {
+            throw new \Exception(__('حداقل مبلغ را به ریال و با عدد صحیح ۱۰۰۱ یا بیشتر وارد کنید.', 'sync-basalam'));
+        }
+        return (string) $minimum;
     }
 
     public function get_icon()
@@ -117,11 +146,20 @@ final class Gateway extends \WC_Payment_Gateway
 				'description' => __( 'فقط خلاصه فنی غیرحساس در لاگ ووکامرس ذخیره می‌شود؛ سکرت، هدرها و بدنه خام پاسخ‌ها ذخیره نمی‌شوند.', 'sync-basalam' ),
 				'default'     => 'no',
 			),
+			'minimum_rial' => [
+                'title' => __('حداقل مبلغ نهایی سفارش (ریال)', 'sync-basalam'),
+                'type' => 'text',
+                'description' => __('شامل تخفیف و هزینهٔ ارسال است. برای نمونه، ۱۰۰ هزار تومان را به صورت ۱٬۰۰۰٬۰۰۰ وارد کنید.', 'sync-basalam'),
+                'default' => (string) Money::MINIMUM_RIAL,
+                'custom_attributes' => ['inputmode' => 'numeric'],
+            ],
 			'auto_refund_cancelled' => [
                 'title' => __('بازگشت وجه سفارش لغوشده', 'sync-basalam'),
                 'type' => 'checkbox',
                 'label' => __('درخواست خودکار بازگشت مانده وجه هنگام لغو سفارش پرداخت‌شده', 'sync-basalam'),
-                'description' => __('نتیجه تا تأیید سلام‌پی در انتظار بررسی می‌ماند.', 'sync-basalam'),
+                'description' => isset(wc_get_order_statuses()['wc-bslm-rejected'])
+                    ? __('شامل وضعیت «(باسلام) لغو شده» نیز می‌شود. نتیجه تا تأیید سلام‌پی در انتظار بررسی می‌ماند.', 'sync-basalam')
+                    : __('نتیجه تا تأیید سلام‌پی در انتظار بررسی می‌ماند.', 'sync-basalam'),
                 'default' => 'no',
             ],
 			'promotion_bar_enabled' => array(

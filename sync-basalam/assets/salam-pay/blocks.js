@@ -28,8 +28,14 @@
 		label: labelElement,
 		content: content,
 		edit: content,
-		canMakePayment: function() {
-			return true;
+		canMakePayment: function( context ) {
+			var totals = context && context.cartTotals;
+			if ( ! totals || totals.total_price == null || totals.currency_minor_unit == null || ! settings.rialFactors ) {
+				return true; // The server still validates the order total.
+			}
+			var factor = settings.rialFactors[ String( totals.currency_code ).toUpperCase() ];
+			var rial = Number( totals.total_price ) * factor / Math.pow( 10, Number( totals.currency_minor_unit ) );
+			return Number.isFinite( rial ) && Math.round( rial ) >= settings.minimumRial;
 		},
 		ariaLabel: label,
 		supports: {

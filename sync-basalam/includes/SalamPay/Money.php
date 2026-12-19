@@ -6,7 +6,8 @@ defined('ABSPATH') || exit;
 
 final class Money
 {
-    private const FACTORS = ['IRR' => 1, 'IRT' => 10, 'TOMAN' => 10, 'IRHR' => 1000, 'IRHT' => 10000];
+    public const FACTORS = ['IRR' => 1, 'IRT' => 10, 'TOMAN' => 10, 'IRHR' => 1000, 'IRHT' => 10000];
+    public const MINIMUM_RIAL = 1001;
 
     public static function supports(string $currency): bool
     {

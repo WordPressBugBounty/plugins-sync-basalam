@@ -34,6 +34,7 @@ final class Module
         add_action('sync_basalam_salampay_reconcile_payment', [PaymentService::class, 'reconcile'], 10, 2);
         add_action('sync_basalam_salampay_reconcile_refund', [RefundService::class, 'reconcile'], 10, 2);
         add_action('woocommerce_order_status_cancelled', [RefundService::class, 'cancelled']);
+        add_action('woocommerce_order_status_bslm-rejected', [RefundService::class, 'cancelled']);
         add_action('woocommerce_create_refund', [RefundService::class, 'captureContext'], 10, 2);
         add_action('woocommerce_admin_order_data_after_order_details', [RefundService::class, 'adminDetails']);
         add_filter('woocommerce_order_actions', [self::class, 'orderActions'], 10, 2);

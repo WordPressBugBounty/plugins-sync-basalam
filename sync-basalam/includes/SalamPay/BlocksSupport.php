@@ -18,7 +18,7 @@ final class BlocksSupport extends AbstractPaymentMethodType
 
     public function is_active()
     {
-        return $this->gateway && $this->gateway->is_available();
+        return $this->gateway && Settings::configured() && Money::supports(get_woocommerce_currency());
     }
 
     public function get_payment_method_script_handles()
@@ -34,6 +34,7 @@ final class BlocksSupport extends AbstractPaymentMethodType
             'title' => $this->gateway ? $this->gateway->get_title() : __('پرداخت با سلام‌پی', 'sync-basalam'),
             'description' => $this->gateway ? wp_strip_all_tags($this->gateway->get_description()) : '',
             'icon' => Module::assetUrl('logo.svg'), 'supports' => ['products'],
+            'minimumRial' => Settings::minimumRial(), 'rialFactors' => Money::FACTORS,
         ];
     }
 }
