@@ -59,8 +59,13 @@
   const statusText=(text='')=>{$('#request-status').textContent=text;};
   function scenario(){state.scenario=!data.available?!data.connected?'disconnected':['authorization','connection_changed'].includes(data.error)?'unauthorized':'unavailable':data.subscription.products.scan_error?'failed':'ready';}
   function safeUrl(value,payment=false){try{const u=new URL(value);if(u.username||u.password)return '';return payment?u.protocol==='https:'&&u.hostname==='apps.basalam.com'&&(!u.port||u.port==='443')&&u.pathname.startsWith('/pay/')?u.href:'':u.origin===location.origin?u.href:'';}catch{return '';}}
+  function requestTimeout(operation){
+    if(operation.startsWith('purchase_')||operation==='manual_repair')return 45000;
+    if(operation==='coverage')return 20000;
+    return 8000;
+  }
   async function request(operation,values={}){
-    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),operation.startsWith('purchase_')||operation==='manual_repair'?45000:8000);
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),requestTimeout(operation));
     try{const response=await fetch(config.ajaxUrl,{method:'POST',credentials:'same-origin',signal:controller.signal,body:new URLSearchParams({action:'sync_basalam_monitoring',nonce:config.nonce,operation,scope:data.scope||'',...values})});const body=await response.json();if(!response.ok||!body.success){const error=new Error(body.data?.message||'اعتبار صفحه را با بارگذاری دوباره به‌روز کنید.');error.code=body.data?.code;throw error;}return body.data;}
     catch(error){if(['AbortError','SyntaxError','TypeError'].includes(error.name))throw new Error('پاسخ سرویس دریافت نشد. دوباره نتیجه را بررسی کنید.');throw error;}finally{clearTimeout(timer);}
   }

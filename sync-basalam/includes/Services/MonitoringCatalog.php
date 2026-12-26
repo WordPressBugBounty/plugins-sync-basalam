@@ -132,6 +132,7 @@ class MonitoringCatalog
         foreach ($selected as $id) if (!is_int($id) || $id < 1) throw new \InvalidArgumentException('Invalid selected id');
         $query = trim(strtr($query, array_combine(
             preg_split('//u', '۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩', -1, PREG_SPLIT_NO_EMPTY), str_split('01234567890123456789'))));
+        $metaKey = ProductMetaKey::basalamProductId();
         $valid = self::validFirstMapping('c');
         // WooCommerce updates the parent total_sales for variation order items too.
         // Reading the first metadata row agrees with WooCommerce's product data store.
@@ -139,7 +140,7 @@ class MonitoringCatalog
             WHERE s.post_id = p.ID AND s.meta_key = 'total_sales' ORDER BY s.meta_id LIMIT 1), 0))";
         $where = "p.post_type = 'product' AND p.post_status = 'publish'
             AND EXISTS (SELECT 1 FROM {$wpdb->postmeta} c WHERE c.post_id = p.ID AND c.meta_key = %s AND {$valid})";
-        $args = [ProductMetaKey::basalamProductId()];
+        $args = [$metaKey, $metaKey];
         if ($query !== '') {
             $numeric = preg_match('/^[1-9][0-9]*$/D', $query) && (string) (int) $query === $query;
             $where .= ' AND (p.post_title LIKE %s' . ($numeric ? ' OR p.ID = %d)' : ')');
@@ -162,28 +163,40 @@ class MonitoringCatalog
         }
         $order = $sort === 'id' ? 'p.ID' : 'total_sales DESC, p.ID';
         $args[] = $limit + 1;
-        $rows = $wpdb->get_results($wpdb->prepare("SELECT p.ID, {$sales} AS total_sales FROM {$wpdb->posts} p
+        $select = "SELECT p.ID, p.post_title, p.post_type, p.post_status,
+            (SELECT m.meta_value FROM {$wpdb->postmeta} m WHERE m.post_id = p.ID AND m.meta_key = %s
+             ORDER BY m.meta_id LIMIT 1) AS remote_id, {$sales} AS total_sales
+            FROM {$wpdb->posts} p";
+        $rows = $wpdb->get_results($wpdb->prepare($select . "
             WHERE {$where} ORDER BY {$order} LIMIT %d", $args), ARRAY_A);
         if (!is_array($rows) || $wpdb->last_error) throw new \RuntimeException('Catalog unavailable');
         $more = count($rows) > $limit;
         $rows = array_slice($rows, 0, $limit);
-        $ids = array_map('intval', array_column($rows, 'ID'));
-        // Exact lookup shares eligibility/mapping rules with scanner and repair.
-        $page = $this->page(0, $limit, $ids ?: [PHP_INT_MAX]);
-        $lookup = array_column($page['items'], null, 'woo_product_id');
         $items = [];
         foreach ($rows as $row) {
             $id = (int) $row['ID'];
-            $item = $lookup[$id];
+            $remote = (string) ($row['remote_id'] ?? '');
+            $eligible = $row['post_type'] === 'product' && $row['post_status'] === 'publish'
+                && preg_match('/^[1-9][0-9]*$/D', $remote) && (string) (int) $remote === $remote;
+            $item = [
+                'woo_product_id' => $id, 'basalam_product_id' => $eligible ? (int) $remote : 0,
+                'title' => mb_substr(sanitize_text_field($row['post_title'] ?? ''), 0, 160),
+                'eligible' => (bool) $eligible, 'reason' => $eligible ? 'ok' : 'source_removed',
+            ];
             $item['total_sales'] = max(0, (int) $row['total_sales']);
             $thumbnail = get_post_thumbnail_id($id);
             $url = $thumbnail ? wp_get_attachment_image_url($thumbnail, 'woocommerce_thumbnail') : false;
             $item['image_url'] = $url ? esc_url_raw($url, ['http', 'https']) : '';
             $items[] = $item;
         }
-        return array_merge($page, ['items' => $items, 'has_more' => $more, 'sort' => $sort,
+        $settings = syncBasalamSettings()->getSettings();
+        $ids = array_map('intval', array_column($rows, 'ID'));
+        return ['schema_version' => 1, 'capacity_unit' => 'parent_product', 'coverage_supported' => true,
+            'site_url' => untrailingslashit(get_site_url()),
+            'vendor_id' => (int) ($settings[SettingsConfig::VENDOR_ID] ?? 0), 'measured_at' => time(),
+            'items' => $items, 'has_more' => $more, 'sort' => $sort,
             'next_cursor' => $ids ? end($ids) : $after,
-            'next_sales' => $rows ? max(0, (int) end($rows)['total_sales']) : $salesCursor]);
+            'next_sales' => $rows ? max(0, (int) end($rows)['total_sales']) : $salesCursor];
     }
 
     public function page(int $afterId = 0, int $limit = self::PAGE_SIZE, array $productIds = []): array

@@ -4,6 +4,7 @@ namespace SyncBasalam\Services\Products;
 
 use SyncBasalam\Jobs\Exceptions\NonRetryableException;
 use SyncBasalam\Logger\Logger;
+use SyncBasalam\Migration\Attempt;
 use SyncBasalam\Utilities\ProductMetaKey;
 
 defined('ABSPATH') || exit;
@@ -18,6 +19,55 @@ defined('ABSPATH') || exit;
  */
 class ProductConnection
 {
+    /** Keep the mapping changes together while using WordPress metadata hooks. */
+    public static function persistMetadata(array $postIds, callable $write): void
+    {
+        global $wpdb;
+        Attempt::persistWriter(static function () use ($wpdb, $postIds, $write) {
+            // Read the latest fence at each persistence check in this transaction.
+            if ($wpdb->query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED') === false
+                || $wpdb->query('START TRANSACTION') === false) {
+                throw new \RuntimeException('Could not start WooSalam connection metadata write.');
+            }
+            $committed = false;
+            try {
+                $write();
+                Attempt::assertWriter();
+                if ($wpdb->query('COMMIT') === false) {
+                    throw new \RuntimeException('Could not commit WooSalam connection metadata.');
+                }
+                $committed = true;
+            } finally {
+                try {
+                    if (!$committed) {
+                        $wpdb->query('ROLLBACK');
+                    }
+                } catch (\mysqli_sql_exception $error) {
+                    Logger::warning('WooSalam connection metadata rollback failed: ' . $error->getMessage());
+                } finally {
+                    foreach ($postIds as $postId) {
+                        wp_cache_delete($postId, 'post_meta');
+                    }
+                }
+            }
+        });
+    }
+
+    public static function setMappingMetadata(int $productId, $remoteId): void
+    {
+        foreach ([
+            ProductMetaKey::basalamProductId() => $remoteId,
+            ProductMetaKey::basalamProductStatus() => 2976,
+            ProductMetaKey::basalamProductSyncStatus() => 'synced',
+        ] as $key => $value) {
+            Attempt::assertWriter();
+            if (update_post_meta($productId, $key, $value) === false
+                && (string) get_post_meta($productId, $key, true) !== (string) $value) {
+                throw new \RuntimeException('WooSalam connection metadata could not be saved.');
+            }
+        }
+    }
+
     /**
      * حذف کامل اتصال محصول به باسلام (شامل کلیدهای مربوط به غرفه‌های قبلی و همه تنوع‌ها).
      */

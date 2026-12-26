@@ -4,6 +4,7 @@ namespace SyncBasalam\Registrar;
 
 use SyncBasalam\Actions\RegisterActions;
 use SyncBasalam\Admin\Pages;
+use SyncBasalam\Admin\Pages\MigrationPage;
 use SyncBasalam\Registrar\Contracts\RegistrarInterface;
 use SyncBasalam\Admin\Product\elements\ProductList\StatusColumn;
 use SyncBasalam\Admin\Product\elements\ProductList\MetaBox;
@@ -28,6 +29,8 @@ use SyncBasalam\Utilities\ProductOperationNotice;
 use SyncBasalam\Utilities\ChatWidget;
 use SyncBasalam\Utilities\TicketFlashNotice;
 use SyncBasalam\Admin\Settings\SettingsPageHandler;
+use SyncBasalam\Migration\Attempt;
+use SyncBasalam\Migration\WriterBlocked;
 use SyncBasalam\Admin\FinancialManagement\Menu as FinancialManagementMenu;
 use SyncBasalam\Admin\FinancialManagement\BalanceSettlement;
 use SyncBasalam\Admin\FinancialManagement\FinancialManagementHistory;
@@ -52,6 +55,13 @@ class AdminRegistrar implements RegistrarInterface
 
         // Admin Menu
         \add_action("admin_menu", [$pages, "registerMenus"]);
+        \add_action('in_admin_header', [MigrationPage::class, 'renderPromotionLauncher']);
+        \add_action('in_admin_header', [MigrationPage::class, 'suppressAdminNotices'], PHP_INT_MAX);
+        \add_filter('admin_body_class', [MigrationPage::class, 'bodyClass']);
+        \add_action('admin_footer', [MigrationPage::class, 'renderPromotion']);
+        \add_action('admin_footer', [MigrationPage::class, 'renderHamsalamStartCompatibility']);
+        \add_action('admin_init', [MigrationPage::class, 'registerHamsalamStartFallback']);
+        \add_action('wp_ajax_' . MigrationPage::ACTION_START, [MigrationPage::class, 'ajaxStart']);
         \add_filter("script_loader_tag", [ChatWidget::class, "addTokenToWidgetScript"], 10, 3);
 
         // Admin Scripts & Styles
@@ -101,12 +111,6 @@ class AdminRegistrar implements RegistrarInterface
         // Order Statuses
         \add_filter("wc_order_statuses", [$orderStatuses, "registerorderStatuses"]);
 
-        // Order Stock Levels
-        \add_action("woocommerce_order_status_bslm-rejected", "wc_maybe_increase_stock_levels");
-        \add_action("woocommerce_order_status_bslm-preparation", "wc_maybe_reduce_stock_levels");
-        \add_action("woocommerce_order_status_bslm-shipping", "wc_maybe_reduce_stock_levels");
-        \add_action("woocommerce_order_status_bslm-completed", "wc_maybe_reduce_stock_levels");
-
         // Bulk Actions
         \add_filter("bulk_actions-edit-product", [$actions, "registerBulkActions"]);
         \add_filter("handle_bulk_actions-edit-product", [$actions, "handleBulkAction"], 10, 3);
@@ -121,7 +125,7 @@ class AdminRegistrar implements RegistrarInterface
         \add_action("woocommerce_product_duplicate", function ($newProduct) {
             if (!is_object($newProduct) || !method_exists($newProduct, "get_id")) return;
 
-            ProductConnection::purgeAll($newProduct->get_id());
+            self::onLegacyWrite(static fn () => ProductConnection::purgeAll($newProduct->get_id()));
         }, 10, 1);
 
         // Product Duplicate (third party plugins, e.g. Yoast Duplicate Post)
@@ -131,13 +135,13 @@ class AdminRegistrar implements RegistrarInterface
 
                 // اگر هوک، پست مبدا را هم بدهد مطمئنیم شناسه اول نسخه کپی است.
                 if (is_object($sourcePost) && !empty($sourcePost->ID) && (int) $sourcePost->ID !== (int) $newPostId) {
-                    ProductConnection::purgeAll((int) $newPostId);
+                    self::onLegacyWrite(static fn () => ProductConnection::purgeAll((int) $newPostId));
 
                     return;
                 }
 
                 // در غیر این صورت محافظه‌کارانه عمل می‌کنیم تا داده محصول اصلی پاک نشود.
-                ProductConnection::purgeIfCopy((int) $newPostId);
+                self::onLegacyWrite(static fn () => ProductConnection::purgeIfCopy((int) $newPostId));
             }, 10, 2);
         }
 
@@ -173,6 +177,16 @@ class AdminRegistrar implements RegistrarInterface
         });
     }
 
+    private static function onLegacyWrite(callable $operation): void
+    {
+        try {
+            Attempt::withWriter($operation);
+        } catch (WriterBlocked $blocked) {
+            if (class_exists('WC_Admin_Meta_Boxes')) {
+                \WC_Admin_Meta_Boxes::add_error($blocked->getMessage());
+            }
+        }
+    }
 
     /**
      * حذف همه متاهای ووسلام از نسخه کپی، پیش از ذخیره شدن آن توسط ووکامرس.
@@ -206,6 +220,9 @@ class AdminRegistrar implements RegistrarInterface
 
     public static function isWoosalamRelatedAdminScreen($hook = ''): bool
     {
+        if (self::isPluginPage(MigrationPage::SLUG)) {
+            return false;
+        }
         return self::isPluginAdminPage($hook)
             || self::isProductAdminScreen($hook)
             || self::isOrderAdminScreen($hook);
@@ -313,6 +330,7 @@ class AdminRegistrar implements RegistrarInterface
     {
         return [
             'sync_basalam',
+            MigrationPage::SLUG,
             'sync_basalam_monitoring',
             'sync_basalam_logs',
             'sync_basalam_vendor_info',
@@ -334,11 +352,54 @@ class AdminRegistrar implements RegistrarInterface
 
     public static function adminEnqueueStyles($hook = '')
     {
-        if (!self::isWoosalamRelatedAdminScreen($hook)) {
+        $isMigrationPage = self::isPluginPage(MigrationPage::SLUG);
+        $showsPromotion = MigrationPage::showsPromotion();
+        $isWooSalamScreen = self::isWoosalamRelatedAdminScreen($hook);
+        if (!$isMigrationPage && !$showsPromotion && !$isWooSalamScreen) {
             return;
         }
 
         $version = syncbasalamplugin()->getVersion();
+        wp_enqueue_style(
+            "basalam-admin-font-style",
+            self::assetsUrl("css/font.css"),
+            array(),
+            $version
+        );
+
+        if ($isMigrationPage || $showsPromotion) {
+            $migrationStylePath = syncbasalamplugin()->pluginPath() . '/assets/css/migration.css';
+            $dependencies = ['basalam-admin-font-style', 'dashicons'];
+            $targetPlugin = WP_PLUGIN_DIR . '/' . MigrationPage::TARGET_PLUGIN;
+            $fontStylePath = dirname($targetPlugin) . '/assets/css/fonts.css';
+            if (is_readable($fontStylePath)) {
+                wp_enqueue_style(
+                    'hamsalam-wc-fonts',
+                    plugins_url('assets/css/fonts.css', $targetPlugin),
+                    [],
+                    (string) filemtime($fontStylePath)
+                );
+                $dependencies[] = 'hamsalam-wc-fonts';
+            }
+            wp_enqueue_style(
+                'woosalam-migration-style',
+                self::assetsUrl('css/migration.css'),
+                $dependencies,
+                $version . '-' . filemtime($migrationStylePath)
+            );
+        }
+        if ($isMigrationPage || $showsPromotion) {
+            wp_enqueue_script(
+                'woosalam-migration-prompt',
+                self::assetsUrl('js/migration-prompt.js'),
+                [],
+                $version . '-' . filemtime(syncbasalamplugin()->pluginPath() . '/assets/js/migration-prompt.js'),
+                true
+            );
+        }
+        if (!$isWooSalamScreen) {
+            return;
+        }
 
         $adminStylePath = syncbasalamplugin()->pluginPath() . '/assets/css/style.css';
         $adminStyleVersion = file_exists($adminStylePath)
@@ -350,12 +411,6 @@ class AdminRegistrar implements RegistrarInterface
             self::assetsUrl("css/style.css"),
             array(),
             $adminStyleVersion
-        );
-        wp_enqueue_style(
-            "basalam-admin-font-style",
-            self::assetsUrl("css/font.css"),
-            array(),
-            $version
         );
         if (self::isPluginPage('sync_basalam_vendor_info')) {
             wp_enqueue_style(
@@ -397,6 +452,9 @@ class AdminRegistrar implements RegistrarInterface
 
     public static function adminEnqueueScripts($hook = '')
     {
+        if (self::isPluginPage(MigrationPage::SLUG)) {
+            return;
+        }
         $version = syncbasalamplugin()->getVersion();
 
         if (ChatWidget::shouldLoadWidget()) {

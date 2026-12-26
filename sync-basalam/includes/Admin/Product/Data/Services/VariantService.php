@@ -3,6 +3,8 @@
 namespace SyncBasalam\Admin\Product\Data\Services;
 
 use SyncBasalam\Admin\Settings\SettingsConfig;
+use SyncBasalam\Migration\Attempt;
+use SyncBasalam\Services\Products\ProductConnection;
 
 defined('ABSPATH') || exit;
 
@@ -30,10 +32,14 @@ class VariantService
         $product = wc_get_product($productId);
         if (!$product instanceof \WC_Product_Variable) return;
 
-        foreach ($product->get_children() as $variationId) {
-            delete_post_meta($variationId, 'sync_basalam_variation_id');
-            delete_post_meta($variationId, 'sync_basalam_variation_map');
-        }
+        $variationIds = $product->get_children();
+        ProductConnection::persistMetadata($variationIds, static function () use ($variationIds) {
+            foreach ($variationIds as $variationId) {
+                Attempt::assertWriter();
+                delete_post_meta($variationId, 'sync_basalam_variation_id');
+                delete_post_meta($variationId, 'sync_basalam_variation_map');
+            }
+        });
     }
 
     private function getVariantEntries($product): array

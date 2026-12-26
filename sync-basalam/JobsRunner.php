@@ -5,6 +5,7 @@ namespace SyncBasalam;
 use SyncBasalam\Admin\Settings;
 use SyncBasalam\Jobs\FairJobScheduler;
 use SyncBasalam\Logger\Logger;
+use SyncBasalam\Migration\Attempt;
 use SyncBasalam\Registrar\AdminRegistrar;
 use SyncBasalam\Services\Api\CircuitBreaker;
 use SyncBasalam\Services\AsyncWorkerHealth;
@@ -350,6 +351,8 @@ class JobsRunner
 
     private function runEligibleJobs(): bool
     {
+        if (Attempt::writerHeld()) return false;
+
         $this->detectInterruptedWorker();
         $this->jobManager->ConvertStaleProcessingJobs(self::STALE_PROCESSING_TIMEOUT_SECONDS);
         $this->discountScheduler->process();

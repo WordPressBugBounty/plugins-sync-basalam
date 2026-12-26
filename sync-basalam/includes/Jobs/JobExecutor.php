@@ -3,6 +3,8 @@
 namespace SyncBasalam\Jobs;
 
 use SyncBasalam\JobManager;
+use SyncBasalam\Migration\Attempt;
+use SyncBasalam\Migration\WriterBlocked;
 use SyncBasalam\Jobs\Exceptions\JobException;
 use SyncBasalam\Services\Api\CircuitBreakerOpenException;
 
@@ -34,7 +36,15 @@ class JobExecutor
                 );
                 return false;
             }
-            return $this->executeJob($jobType, $job);
+            try {
+                return Attempt::withWriter(fn () => $this->executeJob($jobType, $job));
+            } catch (WriterBlocked $blocked) {
+                $this->jobManager->updateJob(
+                    ['status' => 'pending', 'started_at' => 0],
+                    ['id' => $job->id, 'status' => 'processing']
+                );
+                return false;
+            }
         });
     }
 
@@ -56,6 +66,8 @@ class JobExecutor
             if ($result instanceof JobResult) return $this->handleJobResult($job, $result);
             $this->jobManager->deleteJob(['id' => $job->id]);
             return true;
+        } catch (WriterBlocked $blocked) {
+            throw $blocked;
         } catch (CircuitBreakerOpenException $e) {
             // Circuit is open — reschedule without counting as a failure.
             return $this->jobManager->retryJob($job->id, $e->getMessage());

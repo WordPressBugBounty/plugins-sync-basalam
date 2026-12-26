@@ -2,6 +2,8 @@
 
 namespace SyncBasalam\Services\Products;
 
+use SyncBasalam\Migration\Attempt;
+
 use SyncBasalam\Admin\Product\Data\Services\VariantService;
 use SyncBasalam\Admin\Product\ProductDataFactory;
 use SyncBasalam\Admin\Settings\SettingsConfig;
@@ -257,22 +259,25 @@ class UpdateSingleProductService
                     }
                 }
 
-                foreach ($wcVariations as $key => $wcVarId) {
-                    if (isset($syncBasalamVariations[$key])) {
-                        update_post_meta($wcVarId, 'sync_basalam_variation_id', $syncBasalamVariations[$key]);
+                ProductConnection::persistMetadata($variations, static function () use ($wcVariations, $syncBasalamVariations, $variations, $body, $product) {
+                    foreach ($wcVariations as $key => $wcVarId) {
+                        if (isset($syncBasalamVariations[$key])) {
+                            Attempt::assertWriter();
+                            update_post_meta($wcVarId, 'sync_basalam_variation_id', $syncBasalamVariations[$key]);
+                        }
                     }
-                }
 
-                // Some legacy products have a single empty Basalam property
-                // value, so neither side produces a usable property key. A
-                // one-to-one mapping is unambiguous and safe in that case.
-                if (count($variations) === 1 && count($body['variants']) === 1 && !empty($body['variants'][0]['id'])) {
-                    update_post_meta($variations[0], 'sync_basalam_variation_id', $body['variants'][0]['id']);
-                }
+                    // A single empty legacy property can still be mapped one-to-one.
+                    if (count($variations) === 1 && count($body['variants']) === 1 && !empty($body['variants'][0]['id'])) {
+                        Attempt::assertWriter();
+                        update_post_meta($variations[0], 'sync_basalam_variation_id', $body['variants'][0]['id']);
+                    }
 
-                if ($product instanceof \WC_Product_Variable) {
-                    (new VariantService())->syncExpandedVariationIds($product, $body['variants']);
-                }
+                    if ($product instanceof \WC_Product_Variable) {
+                        Attempt::assertWriter();
+                        (new VariantService())->syncExpandedVariationIds($product, $body['variants']);
+                    }
+                });
             }
         }
 
@@ -283,6 +288,11 @@ class UpdateSingleProductService
 
     /** Monitoring uses the same API stack and never remaps or recreates variants. */
     public function updateMonitoringTarget(int $productId, int $remoteId, array $target): void
+    {
+        Attempt::withWriter(fn () => $this->applyMonitoringTarget($productId, $remoteId, $target));
+    }
+
+    private function applyMonitoringTarget(int $productId, int $remoteId, array $target): void
     {
         $policy = syncBasalamContainer()->get(VendorSyncPolicy::class);
         if (!$policy->canUpdate(false)
@@ -416,12 +426,16 @@ class UpdateSingleProductService
         // Clear every old id only after the complete replacement payload has
         // been built. If the following API request fails, the next job retries
         // the safe full-product remapping path instead of the stale endpoint.
-        foreach ($product->get_children() as $variationId) {
-            delete_post_meta($variationId, 'sync_basalam_variation_id');
-            if (get_post_meta($variationId, 'sync_basalam_variation_map', true)) {
-                delete_post_meta($variationId, 'sync_basalam_variation_map');
+        $variationIds = $product->get_children();
+        ProductConnection::persistMetadata($variationIds, static function () use ($variationIds) {
+            foreach ($variationIds as $variationId) {
+                Attempt::assertWriter();
+                delete_post_meta($variationId, 'sync_basalam_variation_id');
+                if (get_post_meta($variationId, 'sync_basalam_variation_map', true)) {
+                    delete_post_meta($variationId, 'sync_basalam_variation_map');
+                }
             }
-        }
+        });
 
         $productData['variants'] = $variants;
 

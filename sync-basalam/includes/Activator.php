@@ -2,6 +2,8 @@
 
 namespace SyncBasalam;
 
+use SyncBasalam\Migrations\Versions\Migration_1_10_61;
+
 defined('ABSPATH') || exit;
 
 class Activator
@@ -132,6 +134,7 @@ class Activator
         dbDelta($sql_category_mappings);
         dbDelta($sql_jobs_manager);
 
+        (new Migration_1_10_61())->up();
         \SyncBasalam\Services\Products\UnmappedProducts\UnmappedProductsRepository::ensureTable();
     }
 }

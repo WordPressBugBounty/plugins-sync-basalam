@@ -38,23 +38,33 @@ class LockManager
         return $this->releaseNamedLock(self::name('runner'));
     }
 
-    private function acquireNamedLock(string $lockName, int $timeout = 0): bool
+    public function acquireNamedLock(string $lockName, int $timeout = 0): bool
     {
         global $wpdb;
 
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Named MySQL advisory lock; no object cache applicable.
         $result = $wpdb->get_var($wpdb->prepare("SELECT GET_LOCK(%s, %d)", $lockName, $timeout));
 
-        return $result === '1';
+        return $result === '1' || $result === 1;
     }
 
-    private function releaseNamedLock(string $lockName): bool
+    public function ownsNamedLock(string $lockName): bool
+    {
+        global $wpdb;
+
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Check the current connection, including after wpdb reconnects.
+        $result = $wpdb->get_var($wpdb->prepare('SELECT IS_USED_LOCK(%s) = CONNECTION_ID()', $lockName));
+
+        return $result === '1' || $result === 1;
+    }
+
+    public function releaseNamedLock(string $lockName): bool
     {
         global $wpdb;
 
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Named MySQL advisory lock; no object cache applicable.
         $result = $wpdb->get_var($wpdb->prepare("SELECT RELEASE_LOCK(%s)", $lockName));
 
-        return $result === '1';
+        return $result === '1' || $result === 1;
     }
 }

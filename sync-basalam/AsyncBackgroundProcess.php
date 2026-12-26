@@ -2,6 +2,9 @@
 
 namespace SyncBasalam;
 
+use SyncBasalam\Migration\Attempt;
+use SyncBasalam\Migration\WriterBlocked;
+
 defined('ABSPATH') || exit;
 
 abstract class AsyncBackgroundProcess
@@ -166,6 +169,7 @@ abstract class AsyncBackgroundProcess
 
         $startTime = time();
 
+        $writerBlocked = false;
         foreach ($batch as $key => $item) {
             if ($this->timeExceeded($startTime)) {
                 break;
@@ -175,7 +179,13 @@ abstract class AsyncBackgroundProcess
                 break;
             }
 
-            $item = $this->task($item);
+            try {
+                $item = Attempt::withWriter(fn () => $this->task($item));
+            } catch (WriterBlocked $blocked) {
+                // Leave this item and the rest of the batch for the health check.
+                $writerBlocked = true;
+                break;
+            }
 
             if (false === $item) {
                 unset($batch[$key]);
@@ -193,6 +203,8 @@ abstract class AsyncBackgroundProcess
         }
 
         $this->unlockProcess();
+
+        if ($writerBlocked) return;
 
         if (!$this->isQueueEmpty()) {
 

@@ -2,6 +2,10 @@
 
 namespace SyncBasalam\Services\Orders;
 
+use SyncBasalam\Migration\Attempt;
+use SyncBasalam\Migration\WriterBlocked;
+use SyncBasalam\Jobs\LockManager;
+
 use SyncBasalam\Admin\Settings\SettingsConfig;
 use SyncBasalam\Config\Endpoints;
 use SyncBasalam\Logger\Logger;
@@ -100,6 +104,15 @@ class OrderManager
 
     public static function orderManger(\WP_REST_Request $request, $checkSyncStatus = true)
     {
+        try {
+            return Attempt::withWriter(static fn () => self::handleOrderEvent($request, $checkSyncStatus));
+        } catch (WriterBlocked $blocked) {
+            return self::createRestResponse($blocked->response());
+        }
+    }
+
+    private static function handleOrderEvent(\WP_REST_Request $request, $checkSyncStatus)
+    {
         $parsedParams = $request->get_params();
 
         if ($checkSyncStatus && !syncBasalamSettings()->getSettings(SettingsConfig::SYNC_STATUS_ORDER)) {
@@ -140,23 +153,31 @@ class OrderManager
 
     public static function createOrderWoo($params, ?string $eventStatus = null)
     {
+        if (empty($params['invoice_id'])) {
+            return [
+                'success' => false,
+                'message' => 'Missing invoice_id.',
+                'error' => 'invoice_id is required to create an order.',
+                'status' => 400,
+            ];
+        }
+        try {
+            return Attempt::withWriter(static fn () => self::importOrder($params, $eventStatus));
+        } catch (WriterBlocked $blocked) {
+            return $blocked->response();
+        }
+    }
+
+    private static function importOrder($params, ?string $eventStatus)
+    {
         $payment_id = $params['payment_id'] ?? null;
-        $invoice_id = $params['invoice_id'] ?? null;
+        $invoice_id = $params['invoice_id'];
         $user_id = $params['user_id'] ?? null;
         $city_id = $params['city_id'] ?? null;
         $province_id = $params['province_id'] ?? null;
 
         global $wpdb;
         $table_name = $wpdb->prefix . 'sync_basalam_payments';
-
-        if (empty($invoice_id)) {
-            return [
-                'success' => false,
-                'message' => 'Missing invoice_id.',
-                'error'   => 'invoice_id is required to create an order.',
-                'status'  => 400,
-            ];
-        }
 
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Custom plugin table; identifier from $wpdb->prefix, not user input.
         $existingOrderId = $wpdb->get_var(
@@ -188,7 +209,7 @@ class OrderManager
             ];
         }
 
-        $lockName = 'sync_basalam_invoice_' . $invoice_id;
+        $lockName = self::invoiceLockName($invoice_id);
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Named MySQL advisory lock; no object cache applicable.
         $gotLock = $wpdb->get_var(
             $wpdb->prepare("SELECT GET_LOCK(%s, 0)", $lockName)
@@ -241,13 +262,28 @@ class OrderManager
                 return self::orderStorageUnavailable('The order mapping schema migration has not completed.');
             }
 
-            return self::createOrderWooLocked($params, $invoice_id, $payment_id, $user_id, $city_id, $province_id, $table_name, $existingOrderId, $eventStatus);
+            return self::createOrderWooLocked($invoice_id, $payment_id, $user_id, $city_id, $province_id, $table_name, $existingOrderId, $eventStatus);
         } finally {
             // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Named MySQL advisory lock; no object cache applicable.
             $wpdb->query(
                 $wpdb->prepare("SELECT RELEASE_LOCK(%s)", $lockName)
             );
         }
+    }
+
+    private static function invoiceLockName($invoiceId): string
+    {
+        return 'sync_basalam_invoice_' . (int) $invoiceId;
+    }
+
+    private static function assertInvoiceWriter($invoiceId): string
+    {
+        Attempt::assertWriter();
+        $lock = self::invoiceLockName($invoiceId);
+        if (!(new LockManager())->ownsNamedLock($lock)) {
+            throw new WriterBlocked();
+        }
+        return $lock;
     }
 
     private static function orderStorageUnavailable($databaseError)
@@ -350,35 +386,23 @@ class OrderManager
                 return null;
             }
 
+            $lock = self::assertInvoiceWriter($invoiceId);
             if ($row) {
                 // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Repair only this invoice's dangling mapping while its lock is held.
                 $updated = $wpdb->query(
                     $wpdb->prepare(
-                        "UPDATE {$table} SET order_id = %d WHERE invoice_id = %d AND order_id IS NULL",
+                        "UPDATE {$table} SET order_id = %d WHERE invoice_id = %d AND order_id IS NULL
+                         AND IS_USED_LOCK(%s) = CONNECTION_ID()",
                         $orderId,
-                        $invoiceId
+                        $invoiceId,
+                        $lock
                     )
                 );
                 if ($updated === false) {
                     throw new \RuntimeException($wpdb->last_error);
                 }
             } else {
-                // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Custom mapping table; values are prepared and the invoice lock is held.
-                $inserted = $wpdb->insert(
-                    $table,
-                    [
-                        'payment_id'  => $paymentId,
-                        'invoice_id'  => $invoiceId,
-                        'user_id'     => $userId,
-                        'city_id'     => $cityId,
-                        'province_id' => $provinceId,
-                        'order_id'    => $orderId,
-                    ],
-                    ['%d', '%d', '%d', '%d', '%d', '%d']
-                );
-                if ($inserted === false) {
-                    throw new \RuntimeException($wpdb->last_error);
-                }
+                self::insertPaymentMapping($table, $invoiceId, $orderId, $paymentId, $userId, $cityId, $provinceId);
             }
 
             self::assertMappingPersisted($table, $invoiceId, $orderId);
@@ -391,24 +415,17 @@ class OrderManager
                 'created'  => true,
                 'status'   => 200,
             ];
+        } catch (WriterBlocked $blocked) {
+            throw $blocked;
         } catch (\Throwable $error) {
             Logger::warning("بازیابی اتصال فاکتور {$invoiceId} ناموفق بود: " . $error->getMessage());
             return null;
         }
     }
 
-    private static function createOrderWooLocked($params, $invoice_id, $payment_id, $user_id, $city_id, $province_id, $table_name, $staleOrderId, ?string $eventStatus)
+    private static function createOrderWooLocked($invoice_id, $payment_id, $user_id, $city_id, $province_id, $table_name, $staleOrderId, ?string $eventStatus)
     {
-        global $wpdb;
-
-        $transaction = new OrderImportTransaction($wpdb);
-        $order = null;
-        $data = [];
-        $failure = null;
-        $recoveryCandidate = null;
-        $completed = false;
         try {
-
             $response = self::fetchInvoice($invoice_id);
 
             if (isset($response['success']) && !$response['success']) {
@@ -458,15 +475,37 @@ class OrderManager
                 }
             }
 
+            return Attempt::persistWriter(static fn () => self::persistImportedOrder(
+                $data, $invoice_id, $payment_id, $user_id, $city_id, $province_id, $table_name, $staleOrderId, $eventStatus
+            ));
+        } catch (WriterBlocked $blocked) {
+            throw $blocked;
+        } catch (\Throwable $error) {
+            Logger::error($error->getMessage());
+            return self::orderImportFailure();
+        }
+    }
+
+    private static function persistImportedOrder(array $data, $invoice_id, $payment_id, $user_id, $city_id, $province_id, $table_name, $staleOrderId, ?string $eventStatus): array
+    {
+        global $wpdb;
+
+        $transaction = new OrderImportTransaction($wpdb);
+        $order = null;
+        $recoveryCandidate = null;
+        $completed = false;
+        $lock = self::assertInvoiceWriter($invoice_id);
+        try {
             // Fetching the invoice must not keep a database transaction open over HTTP.
             $transaction->begin();
             // Only remove a proven missing mapping, under the invoice lock and in the same transaction as its replacement.
             // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Custom plugin table; invoice and prior order are prepared.
-            if ($wpdb->query($wpdb->prepare("DELETE FROM {$table_name} WHERE invoice_id = %d AND (order_id = %d OR order_id IS NULL)", $invoice_id, (int) $staleOrderId)) === false) {
+            if ($wpdb->query($wpdb->prepare("DELETE FROM {$table_name} WHERE invoice_id = %d AND (order_id = %d OR order_id IS NULL) AND IS_USED_LOCK(%s) = CONNECTION_ID()", $invoice_id, (int) $staleOrderId, $lock)) === false) {
                 throw new \RuntimeException('The stale invoice mapping could not be replaced.');
             }
 
-            $order = self::executeWithoutWccfOrderSaveHooks(function () {
+            $order = self::executeWithoutWccfOrderSaveHooks(function () use ($invoice_id) {
+                self::assertInvoiceWriter($invoice_id);
                 return wc_create_order();
             }, $invoice_id, 'wc_create_order');
 
@@ -659,7 +698,8 @@ class OrderManager
                 $order->update_meta_data('_sync_basalam_hash_id', $data['hash_id']);
             }
 
-            self::executeWithoutWccfOrderSaveHooks(function () use ($order) {
+            self::executeWithoutWccfOrderSaveHooks(function () use ($order, $invoice_id) {
+                self::assertInvoiceWriter($invoice_id);
                 $order->save();
             }, $invoice_id, 'order->save()');
 
@@ -669,25 +709,10 @@ class OrderManager
                 $transaction->assertActive();
                 self::assertOrderPersisted($order_id, count($data['items']));
 
-                // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom plugin table; no object cache for these operational queries.
-                $insert_result = $wpdb->insert(
-                    $table_name,
-                    [
-                        'payment_id'  => $payment_id,
-                        'invoice_id'  => $invoice_id,
-                        'user_id'     => $user_id,
-                        'city_id'     => $city_id,
-                        'province_id' => $province_id,
-                        'order_id'    => $order_id,
-                    ],
-                    ['%d', '%d', '%d', '%d', '%d', '%d']
-                );
-
-                if ($insert_result === false) {
-                    throw new \Exception("خطا در ذخیره اطلاعات سفارش در جدول sync_basalam_payments");
-                }
+                self::insertPaymentMapping($table_name, $invoice_id, $order_id, $payment_id, $user_id, $city_id, $province_id);
 
                 self::assertMappingPersisted($table_name, $invoice_id, $order_id);
+                self::assertInvoiceWriter($invoice_id);
                 $transaction->commit();
                 self::assertOrderPersisted($order_id, count($data['items']));
                 self::assertMappingPersisted($table_name, $invoice_id, $order_id);
@@ -704,14 +729,11 @@ class OrderManager
                 throw new \Exception("خطا در ایجاد سفارش با شناسه $invoice_id ، از گزینه بررسی سفارشات استفاده نمایید.");
             }
         } catch (\Throwable $e) {
+            if ($e instanceof WriterBlocked) {
+                throw $e;
+            }
+            self::assertInvoiceWriter($invoice_id);
             Logger::error($e->getMessage());
-
-            $failure = [
-                'success' => false,
-                'message' => 'Failed to create order.',
-                'error'   => 'The order could not be fully stored. Retry the invoice import.',
-                'status'  => 500,
-            ];
 
             if ($order instanceof \WC_Order && $order->get_id() && !empty($data['items']) && is_array($data['items'])) {
                 $recoveryCandidate = [
@@ -726,8 +748,12 @@ class OrderManager
                 // Remove only this attempt's mapping and only when its order is proven absent.
                 try {
                     if (!self::persistedOrderExists($order->get_id())) {
+                        self::assertInvoiceWriter($invoice_id);
                         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter -- Guarded cleanup of this failed attempt; never deletes a surviving order or another mapping.
-                        if ($wpdb->query($wpdb->prepare("DELETE FROM {$table_name} WHERE invoice_id = %d AND order_id = %d", $invoice_id, $order->get_id())) === false) {
+                        if ($wpdb->query($wpdb->prepare(
+                            "DELETE FROM {$table_name} WHERE invoice_id = %d AND order_id = %d AND IS_USED_LOCK(%s) = CONNECTION_ID()",
+                            $invoice_id, $order->get_id(), $lock
+                        )) === false) {
                             Logger::error('Could not remove the failed import mapping: ' . $wpdb->last_error);
                         }
                     }
@@ -738,7 +764,7 @@ class OrderManager
             }
         }
 
-        if ($failure !== null && $recoveryCandidate !== null) {
+        if ($recoveryCandidate !== null) {
             $recovered = self::recoverPersistedOrderMapping(
                 $table_name,
                 (int) $invoice_id,
@@ -754,7 +780,39 @@ class OrderManager
             }
         }
 
-        return $failure;
+        return self::orderImportFailure();
+    }
+
+    private static function insertPaymentMapping($table, $invoiceId, $orderId, $paymentId, $userId, $cityId, $provinceId): void
+    {
+        global $wpdb;
+        $lock = self::assertInvoiceWriter($invoiceId);
+        $inserted = $wpdb->query($wpdb->prepare(
+            "INSERT INTO `{$table}` (payment_id, invoice_id, user_id, city_id, province_id, order_id)
+             SELECT NULLIF(%s, ''), %d, NULLIF(%s, ''), NULLIF(%s, ''), NULLIF(%s, ''), %d
+             WHERE IS_USED_LOCK(%s) = CONNECTION_ID()",
+            $paymentId === null ? '' : (int) $paymentId,
+            $invoiceId,
+            $userId === null ? '' : (int) $userId,
+            $cityId === null ? '' : (int) $cityId,
+            $provinceId === null ? '' : (int) $provinceId,
+            $orderId,
+            $lock
+        ));
+        if ($inserted !== 1) {
+            self::assertInvoiceWriter($invoiceId);
+            throw new \RuntimeException('The invoice mapping could not be stored.');
+        }
+    }
+
+    private static function orderImportFailure(): array
+    {
+        return [
+            'success' => false,
+            'message' => 'Failed to create order.',
+            'error'   => 'The order could not be fully stored. Retry the invoice import.',
+            'status'  => 500,
+        ];
     }
 
     private static function clearRolledBackOrderCaches(\WC_Order $order): void
@@ -802,6 +860,11 @@ class OrderManager
 
     public static function reconcileStatus($invoiceId, int $orderId): bool
     {
+        return Attempt::withWriter(static fn () => self::reconcileOrder($invoiceId, $orderId));
+    }
+
+    private static function reconcileOrder($invoiceId, int $orderId): bool
+    {
         $order = wc_get_order($orderId);
         if (!$order instanceof \WC_Order) {
             throw new \RuntimeException('سفارش ووکامرس پیدا نشد.');
@@ -828,7 +891,7 @@ class OrderManager
         if ($order->get_status() !== $from || self::isEarlierActiveStatus($from, $target)) {
             return false;
         }
-        if (!$order->update_status($target, 'وضعیت سفارش از باسلام بررسی و همگام شد.')) {
+        if (!Attempt::persistWriter(static fn () => $order->update_status($target, 'وضعیت سفارش از باسلام بررسی و همگام شد.'))) {
             throw new \RuntimeException('ذخیره وضعیت سفارش ووکامرس انجام نشد.');
         }
         return true;
@@ -869,6 +932,15 @@ class OrderManager
     }
 
     public static function updateOrderStatus($invoice_id, $status, $job = null)
+    {
+        try {
+            return Attempt::withWriter(static fn () => self::applyOrderStatus($invoice_id, $status, $job));
+        } catch (WriterBlocked $blocked) {
+            return $blocked->response();
+        }
+    }
+
+    private static function applyOrderStatus($invoice_id, $status, $job)
     {
         $create_result = self::createOrderWoo(['invoice_id' => $invoice_id], $status);
         if (empty($create_result['success'])) {
@@ -1208,6 +1280,10 @@ class OrderManager
         $status = (int) ($result['status'] ?? (!empty($result['success']) ? 200 : 500));
         unset($result['status']);
 
-        return new \WP_REST_Response($result, $status);
+        $response = new \WP_REST_Response($result, $status);
+        if (($result['error'] ?? '') === 'sync_basalam_writer_blocked') {
+            $response->header('Retry-After', '60');
+        }
+        return $response;
     }
 }

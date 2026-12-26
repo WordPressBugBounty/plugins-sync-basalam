@@ -2,7 +2,10 @@
 
 namespace SyncBasalam;
 
+use SyncBasalam\Migration\Attempt;
+use SyncBasalam\Migration\WriterBlocked;
 use SyncBasalam\Migrations\MigrationManager;
+use SyncBasalam\Migrations\Versions\Migration_1_10_61;
 use SyncBasalam\Registrar\AdminRegistrar;
 use SyncBasalam\Registrar\ListenerRegistrar;
 use SyncBasalam\Registrar\OrderRegistrar;
@@ -15,7 +18,7 @@ defined('ABSPATH') || exit;
 
 class Plugin
 {
-    public const VERSION = '1.10.60';
+    public const VERSION = '1.10.62';
 
     public function __construct()
     {
@@ -44,8 +47,17 @@ class Plugin
             $fetchVersionDetail = new FetchVersionDetail(self::VERSION);
             $fetchVersionDetail->checkForceUpdate();
 
-            $manager = new MigrationManager();
-            $manager->runMigrations($currentVersion, self::VERSION);
+            try {
+                Attempt::withWriter(static function () {
+                    $installed = (string) get_option('sync_basalam_version', '0.0.0');
+                    (new MigrationManager())->runMigrations($installed, self::VERSION);
+                });
+            } catch (WriterBlocked $blocked) {
+                // Retry installing the lease table when the fence defers the remaining upgrades.
+                if (version_compare($currentVersion, Migration_1_10_61::VERSION, '<')) {
+                    (new Migration_1_10_61())->up();
+                }
+            }
         }
     }
 

@@ -1,0 +1,629 @@
+/* Subset of the Hamsalam app palette and Card, Button and focus styles for wp-admin. */
+.woosalam-migration,
+.woosalam-migration-entry {
+  --color--neutral-001: #fff;
+  --color--neutral-004: #f7f7f7;
+  --color--neutral-006: #f0f0f0;
+  --color--neutral-008: #ebebeb;
+  --color--neutral-010: #ddd;
+  --color--neutral-024: #616161;
+  --color--neutral-030: #4a4a4a;
+  --color--neutral-052: #101010;
+  --color--neutral-053: #0a0a0a;
+  --color--blue-002: #e6eefe;
+  --color--blue-026: #5083f0;
+  --color--blue-037: #1650d0;
+  --color--orange-030: #574100;
+  --color--green-040: #127a3e;
+  --color--red-040: #b3261e;
+  --shadow-100:
+    0 5px 5px -2.5px #00000008, 0 3px 3px -1.5px #00000005,
+    0 2px 2px -1px #00000005, 0 1px 1px -0.5px #00000008,
+    0 0.5px 0.5px #0000000a, 0 0 0 1px #0000000f;
+  --migration-ease-out: cubic-bezier(.22, 1, .36, 1);
+  color: var(--color--neutral-052);
+  font: 400 14px/24px "Hamsalam IRANSansX FaNum", "Hamsalam IRANSansX", PelakFA, Tahoma, sans-serif;
+  text-align: start;
+}
+
+.wrap.woosalam-migration {
+  box-sizing: border-box;
+  max-inline-size: 656px;
+  margin: 24px auto 48px;
+  padding: 0 16px;
+}
+
+.woosalam-migration-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-block-end: 12px;
+}
+
+.woosalam-migration h1,
+.woosalam-migration h2 {
+  margin: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+}
+
+.woosalam-migration h1 {
+  font-size: 20px;
+  line-height: 28px;
+}
+
+.woosalam-migration p {
+  margin: 0;
+  color: var(--color--neutral-030);
+  font: inherit;
+}
+
+.woosalam-migration-card,
+.woosalam-migration-dialog {
+  min-inline-size: 0;
+  border-radius: 14px;
+  background: var(--color--neutral-001);
+  box-shadow: var(--shadow-100);
+}
+
+.woosalam-migration-content {
+  display: grid;
+  gap: 16px;
+  padding: 20px 16px;
+}
+
+.woosalam-migration-benefits {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.woosalam-migration-brand {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  border: 1px solid var(--color--neutral-008);
+  border-radius: 12px;
+  background: var(--color--neutral-004);
+}
+
+.woosalam-migration-brand img,
+.woosalam-migration-entry img {
+  display: block;
+  object-fit: contain;
+}
+
+.woosalam-migration-benefits ul,
+.woosalam-migration-feedback ul {
+  margin: 0;
+}
+
+.woosalam-migration-benefits li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-block-end: 4px;
+}
+
+.woosalam-migration-benefits li:last-child {
+  margin-block-end: 0;
+}
+
+.woosalam-migration-benefit-icon {
+  flex: none;
+  box-sizing: content-box;
+  inline-size: 18px;
+  block-size: 18px;
+  margin-block-start: 1px;
+  padding: 2px;
+  border-radius: 6px;
+  background: var(--color--blue-002);
+}
+
+.woosalam-migration-note {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.8;
+  color: var(--color--gray-060, #50575e);
+}
+
+.woosalam-migration-feedback {
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #fff5c5;
+  color: var(--color--orange-030);
+}
+
+.woosalam-migration-feedback p {
+  color: inherit;
+}
+
+.woosalam-migration-feedback a {
+  color: var(--color--blue-037);
+}
+
+[data-migration-progress]:empty {
+  margin: 0;
+}
+
+.woosalam-migration-steps {
+  display: grid;
+  gap: 10px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.woosalam-migration-steps[hidden] {
+  display: none;
+}
+
+/* The list is not interactive: it takes focus only from the script, so focus
+   is not lost when it replaces the button, and draws no focus ring. */
+.woosalam-migration-steps:focus {
+  outline: none;
+}
+
+.woosalam-migration-button[hidden] {
+  display: none;
+}
+
+/* While the checklist runs, it spans the actions row in place of the start button. */
+.woosalam-migration-actions > form.is-migrating {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  inline-size: 100%;
+}
+
+.woosalam-migration-actions > form.is-migrating > :not(button) {
+  align-self: stretch;
+}
+
+.woosalam-migration-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+  color: var(--color--neutral-024);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.woosalam-migration-step[hidden] {
+  display: none;
+}
+
+.woosalam-migration-step[data-state="active"] {
+  color: var(--color--neutral-052);
+  font-weight: 600;
+}
+
+.woosalam-migration-step[data-state="done"] {
+  color: var(--color--neutral-030);
+}
+
+.woosalam-migration-step[data-state="failed"] {
+  color: var(--color--red-040);
+  font-weight: 600;
+}
+
+.woosalam-migration-step-mark {
+  position: relative;
+  box-sizing: border-box;
+  flex: none;
+  inline-size: 20px;
+  block-size: 20px;
+  border: 2px solid var(--color--neutral-010);
+  border-radius: 50%;
+}
+
+.woosalam-migration-step[data-state="active"] .woosalam-migration-step-mark {
+  border-color: var(--color--neutral-052);
+  border-inline-end-color: transparent;
+}
+
+.woosalam-migration-step:is([data-state="done"], [data-state="failed"]) .woosalam-migration-step-mark {
+  border-color: transparent;
+  background: var(--color--green-040);
+}
+
+.woosalam-migration-step[data-state="failed"] .woosalam-migration-step-mark {
+  background: var(--color--red-040);
+}
+
+.woosalam-migration-step[data-state="done"] .woosalam-migration-step-mark::after {
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-start: 5px;
+  box-sizing: border-box;
+  inline-size: 6px;
+  block-size: 10px;
+  border: solid var(--color--neutral-001);
+  border-width: 0 2px 2px 0;
+  content: '';
+  transform: rotate(45deg);
+}
+
+.woosalam-migration-step[data-state="failed"] .woosalam-migration-step-mark::before,
+.woosalam-migration-step[data-state="failed"] .woosalam-migration-step-mark::after {
+  position: absolute;
+  inset-block-start: 7px;
+  inset-inline-start: 4px;
+  inline-size: 8px;
+  block-size: 2px;
+  border-radius: 1px;
+  background: var(--color--neutral-001);
+  content: '';
+  transform: rotate(45deg);
+}
+
+.woosalam-migration-step[data-state="failed"] .woosalam-migration-step-mark::after {
+  transform: rotate(-45deg);
+}
+
+.woosalam-migration-step-body {
+  display: grid;
+  gap: 4px;
+  min-inline-size: 0;
+}
+
+.woosalam-migration-step-error {
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #fff5c5;
+  color: var(--color--orange-030);
+  font-weight: 400;
+  line-height: 1.7;
+}
+
+.woosalam-migration-step-error[hidden] {
+  display: none;
+}
+
+.woosalam-migration-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 16px;
+  border-block-start: 1px solid var(--color--neutral-008);
+}
+
+.woosalam-migration-actions > form,
+.woosalam-migration-actions > .woosalam-migration-button,
+.woosalam-migration-actions > form .woosalam-migration-button {
+  inline-size: 100%;
+}
+
+.woosalam-migration-button,
+.woosalam-migration-icon-action {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-block-size: 44px;
+  padding: 6px 16px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--color--neutral-006);
+  color: var(--color--neutral-052);
+  font: 600 14px/20px "Hamsalam IRANSansX FaNum", "Hamsalam IRANSansX", PelakFA, Tahoma, sans-serif;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.woosalam-migration-button:hover,
+.woosalam-migration-icon-action:hover {
+  background: var(--color--neutral-008);
+  color: var(--color--neutral-052);
+}
+
+.woosalam-migration-button--primary {
+  border: 0;
+  background-color: var(--color--neutral-052);
+  background-image: radial-gradient(50% 75% at 50% 0%, #ffffff33, transparent);
+  box-shadow: 0 1px 2px #00000021, inset 0 0 4px 1px #101010, inset 0 0 4px 2px #ffffff1a;
+  color: var(--color--neutral-001);
+}
+
+.woosalam-migration-button--primary:hover,
+.woosalam-migration-button--primary:focus {
+  background-color: var(--color--neutral-053);
+  color: var(--color--neutral-001);
+}
+
+.woosalam-migration-arrow {
+  flex: none;
+  inline-size: 16px;
+  block-size: 16px;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.woosalam-migration-button[aria-busy="true"] {
+  cursor: progress;
+}
+
+.woosalam-migration-button[aria-busy="true"] .woosalam-migration-arrow::before {
+  box-sizing: border-box;
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  border: 2px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+  content: '';
+}
+
+.woosalam-migration-icon-action {
+  inline-size: 44px;
+  padding: 0;
+  background: transparent;
+  color: var(--color--neutral-024);
+}
+
+.woosalam-migration :is(a, button):focus-visible,
+.woosalam-migration-entry :is(a, button):focus-visible {
+  outline: 2px solid var(--color--blue-026);
+  outline-offset: 2px;
+}
+
+.woosalam-migration-entry {
+  display: flex;
+  margin: 12px 16px 0;
+}
+
+.woosalam-migration-entry .woosalam-migration-button {
+  gap: 6px;
+  border-color: var(--color--neutral-010);
+  background: var(--color--neutral-001);
+}
+
+.woosalam-migration-entry .woosalam-migration-button:hover {
+  background: var(--color--neutral-004);
+}
+
+.woosalam-migration-dialog {
+  box-sizing: border-box;
+  inline-size: min(480px, calc(100% - 32px));
+  max-block-size: calc(100% - 32px);
+  padding: 0;
+  border: 0;
+  overflow: auto;
+}
+
+.woosalam-migration-dialog::backdrop {
+  background: rgb(0 0 0 / 42%);
+}
+
+.woosalam-migration-dialog .woosalam-migration-brand {
+  border-color: var(--color--blue-002);
+  background: linear-gradient(145deg, var(--color--neutral-001), var(--color--blue-002));
+}
+
+.woosalam-migration-dialog-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px 8px 16px;
+  border-block-end: 1px solid var(--color--neutral-008);
+}
+
+.woosalam-migration-dialog-heading h2 {
+  font-size: 16px;
+  line-height: 24px;
+}
+
+@media (max-width: 360px) {
+  .woosalam-migration-content {
+    padding-inline: 12px;
+  }
+
+  .woosalam-migration-benefits {
+    gap: 8px;
+    font-size: 13px;
+  }
+
+  .woosalam-migration-brand {
+    inline-size: 36px;
+    block-size: 36px;
+  }
+}
+
+@media (min-width: 768px) {
+  .woosalam-migration-content {
+    padding: 20px;
+  }
+
+  .woosalam-migration-actions {
+    padding: 12px 20px;
+  }
+
+  .woosalam-migration-actions > form,
+  .woosalam-migration-actions > .woosalam-migration-button,
+  .woosalam-migration-actions > form .woosalam-migration-button {
+    inline-size: auto;
+  }
+
+  .woosalam-migration-button,
+  .woosalam-migration-icon-action {
+    min-block-size: 32px;
+    font-size: 13px;
+  }
+
+  .woosalam-migration-icon-action {
+    inline-size: 32px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .woosalam-migration-dialog[open] {
+    animation: woosalam-migration-enter 380ms var(--migration-ease-out) both;
+  }
+
+  .woosalam-migration-dialog[open]::backdrop {
+    animation: woosalam-migration-fade 260ms ease-out both;
+  }
+
+  .woosalam-migration-dialog[open].is-closing {
+    animation: woosalam-migration-exit 180ms ease-in both;
+    pointer-events: none;
+  }
+
+  .woosalam-migration-dialog[open].is-closing::backdrop {
+    animation: woosalam-migration-fade 180ms ease-in reverse both;
+  }
+
+  .woosalam-migration-dialog[open] .woosalam-migration-brand {
+    animation: woosalam-migration-mark 420ms 50ms var(--migration-ease-out) both;
+  }
+
+  .woosalam-migration-dialog[open] .woosalam-migration-benefits li,
+  .woosalam-migration-dialog[open] .woosalam-migration-actions:not(:focus-within) {
+    animation: woosalam-migration-rise 270ms var(--entry-delay, 100ms) var(--migration-ease-out) both;
+  }
+
+  .woosalam-migration-dialog .woosalam-migration-benefits li:nth-child(2) {
+    --entry-delay: 155ms;
+  }
+
+  .woosalam-migration-dialog .woosalam-migration-benefits li:nth-child(3) {
+    --entry-delay: 210ms;
+  }
+
+  .woosalam-migration-dialog .woosalam-migration-actions {
+    --entry-delay: 260ms;
+  }
+
+  .wrap.woosalam-migration .woosalam-migration-heading,
+  .wrap.woosalam-migration .woosalam-migration-card,
+  .woosalam-migration-entry {
+    animation: woosalam-migration-rise 280ms var(--migration-ease-out) both;
+  }
+
+  .wrap.woosalam-migration .woosalam-migration-card {
+    animation-delay: 45ms;
+  }
+
+  .woosalam-migration-button,
+  .woosalam-migration-icon-action {
+    transition: background-color 160ms ease, box-shadow 180ms ease, color 160ms ease, transform 180ms var(--migration-ease-out);
+  }
+
+  .woosalam-migration-arrow,
+  .woosalam-migration-icon-action .dashicons,
+  .woosalam-migration-entry img {
+    transition: transform 220ms var(--migration-ease-out);
+  }
+
+  .woosalam-migration-button[aria-busy="true"] .woosalam-migration-arrow::before {
+    animation: woosalam-migration-spin 700ms linear infinite;
+  }
+
+  .woosalam-migration-step:not([hidden]) {
+    animation: woosalam-migration-rise 260ms calc(var(--step-order, 0) * 70ms) var(--migration-ease-out) both;
+  }
+
+  .woosalam-migration-step-label {
+    transition: color 200ms ease;
+  }
+
+  .woosalam-migration-step[data-state="active"] .woosalam-migration-step-mark {
+    animation: woosalam-migration-spin 800ms linear infinite;
+  }
+
+  .woosalam-migration-step:is([data-state="done"], [data-state="failed"]) .woosalam-migration-step-mark {
+    animation: woosalam-migration-pop 320ms var(--migration-ease-out) both;
+  }
+
+  .woosalam-migration-step[data-state="done"] .woosalam-migration-step-mark::after {
+    animation: woosalam-migration-check 260ms 90ms var(--migration-ease-out) both;
+  }
+
+  .woosalam-migration-step-error:not([hidden]) {
+    animation: woosalam-migration-rise 240ms var(--migration-ease-out) both;
+  }
+
+  @media (hover: hover) {
+    .woosalam-migration-button--primary:hover {
+      box-shadow: 0 4px 12px #10101038, inset 0 0 4px 1px #101010;
+      transform: translateY(-1px);
+    }
+
+    .woosalam-migration-button--primary:hover .woosalam-migration-arrow {
+      transform: translateX(-3px);
+    }
+
+    .woosalam-migration-dialog-heading .woosalam-migration-icon-action:hover .dashicons {
+      transform: rotate(12deg);
+    }
+
+    .woosalam-migration-entry .woosalam-migration-button:hover img {
+      transform: scale(1.12) rotate(-8deg);
+    }
+  }
+
+  button.woosalam-migration-button:active,
+  button.woosalam-migration-icon-action:active {
+    transform: scale(.97);
+  }
+}
+
+@keyframes woosalam-migration-enter {
+  from { opacity: 0; transform: translateY(20px) scale(.95); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes woosalam-migration-exit {
+  to { opacity: 0; transform: translateY(10px) scale(.98); }
+}
+
+@keyframes woosalam-migration-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes woosalam-migration-rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes woosalam-migration-mark {
+  from { opacity: 0; transform: translateY(5px) scale(.82) rotate(-9deg); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes woosalam-migration-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes woosalam-migration-pop {
+  from { transform: scale(.4); }
+  60% { transform: scale(1.12); }
+  to { transform: none; }
+}
+
+@keyframes woosalam-migration-check {
+  from { opacity: 0; transform: rotate(45deg) scale(.3); }
+  to { opacity: 1; transform: rotate(45deg); }
+}
+
+/* The migration page shows only its own messages. MigrationPage removes the
+   admin notice hooks; this also hides notices printed outside them. */
+body.woosalam-migration-screen #wpbody-content .notice,
+body.woosalam-migration-screen #wpbody-content .update-nag,
+body.woosalam-migration-screen #wpbody-content > .updated,
+body.woosalam-migration-screen #wpbody-content > .error,
+body.woosalam-migration-screen #wpbody-content .wrap > .updated,
+body.woosalam-migration-screen #wpbody-content .wrap > .error {
+    display: none !important;
+}

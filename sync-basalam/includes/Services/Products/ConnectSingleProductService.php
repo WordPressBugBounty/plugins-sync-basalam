@@ -2,11 +2,18 @@
 
 namespace SyncBasalam\Services\Products;
 
+use SyncBasalam\Migration\Attempt;
+
 use SyncBasalam\Utilities\ProductMetaKey;
 
 class ConnectSingleProductService
 {
     public static function connectProductById($wooProductId, $syncBasalamProductId)
+    {
+        return Attempt::withWriter(static fn () => self::connectProduct($wooProductId, $syncBasalamProductId));
+    }
+
+    private static function connectProduct($wooProductId, $syncBasalamProductId)
     {
         (new ProductOwnership())->assertOwned($syncBasalamProductId);
 
@@ -22,12 +29,13 @@ class ConnectSingleProductService
             'fields'         => 'ids',
         ]);
 
-        if (!$existingPosts) {
-            update_post_meta($wooProductId, ProductMetaKey::basalamProductId(), $syncBasalamProductId);
-            update_post_meta($wooProductId, ProductMetaKey::basalamProductStatus(), 2976);
-            update_post_meta($wooProductId, ProductMetaKey::basalamProductSyncStatus(), 'synced');
+        if ($existingPosts) {
+            return false;
+        }
 
-            return true;
-        } else return false;
+        ProductConnection::persistMetadata([$wooProductId], static function () use ($wooProductId, $syncBasalamProductId) {
+            ProductConnection::setMappingMetadata($wooProductId, $syncBasalamProductId);
+        });
+        return true;
     }
 }

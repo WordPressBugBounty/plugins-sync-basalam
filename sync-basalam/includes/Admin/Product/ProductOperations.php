@@ -2,6 +2,9 @@
 
 namespace SyncBasalam\Admin\Product;
 
+use SyncBasalam\Migration\Attempt;
+use SyncBasalam\Migration\WriterBlocked;
+
 use SyncBasalam\Admin\Product\Operations\UpdateProduct;
 use SyncBasalam\Admin\Product\Operations\CreateProduct;
 use SyncBasalam\Admin\Product\Operations\ArchiveProduct;
@@ -85,6 +88,15 @@ class ProductOperations
 
 
     public static function disconnectProduct($product_id)
+    {
+        try {
+            return Attempt::withWriter(static fn () => self::disconnect($product_id));
+        } catch (WriterBlocked $blocked) {
+            return $blocked->response() + ['status_code' => 503];
+        }
+    }
+
+    private static function disconnect($product_id)
     {
         do_action('sync_basalam_before_disconnect_product', $product_id);
 

@@ -2,6 +2,9 @@
 
 namespace SyncBasalam\Services;
 
+use SyncBasalam\Migration\Attempt;
+use SyncBasalam\Migration\WriterBlocked;
+
 use SyncBasalam\Admin\Settings\SettingsConfig;
 use SyncBasalam\Admin\Settings;
 use SyncBasalam\Config\Endpoints;
@@ -11,10 +14,6 @@ defined('ABSPATH') || exit;
 class WebhookService
 {
     private $apiService;
-    private $basalamToken;
-    private $webhookToken;
-
-
     public const TARGET_EVENT_IDS = [3, 5, 7];
 
     /** Activation must reconcile an already connected store's subscription. */
@@ -38,22 +37,36 @@ class WebhookService
     public function __construct()
     {
         $this->apiService = syncBasalamContainer()->get(ApiServiceManager::class);
-        $this->basalamToken = Settings::getSettings(SettingsConfig::TOKEN);
-        $this->webhookToken = Settings::getSettings(SettingsConfig::WEBHOOK_HEADER_TOKEN);
+    }
 
-        if (!$this->webhookToken) {
-            $newToken = Settings::generateToken();
-            Settings::updateSettings([SettingsConfig::WEBHOOK_HEADER_TOKEN => $newToken]);
-            $this->webhookToken = $newToken;
+    private function webhookToken(): string
+    {
+        $token = Settings::getSettings(SettingsConfig::WEBHOOK_HEADER_TOKEN);
+        if (!$token) {
+            $token = Settings::generateToken();
+            Settings::updateSettings([SettingsConfig::WEBHOOK_HEADER_TOKEN => $token]);
         }
+        return (string) $token;
     }
 
     public function setupWebhook()
     {
-        if (!$this->canCreateWebhook()) return false;
+        try {
+            return Attempt::withWriter(fn () => $this->reconcileWebhook());
+        } catch (WriterBlocked $blocked) {
+            return false;
+        }
+    }
+
+    private function reconcileWebhook()
+    {
+        $basalamToken = Settings::getSettings(SettingsConfig::TOKEN);
+        $webhookToken = $this->webhookToken();
+        if (!$basalamToken || !$this->canCreateWebhook()) return false;
+        $headers = ['Authorization' => 'Bearer ' . $basalamToken];
 
         try {
-            $existingWebhooks = $this->fetchWebhooks();
+            $existingWebhooks = $this->fetchWebhooks($headers);
             if (!$existingWebhooks) return false;
 
             $existingWebhooks = json_decode($existingWebhooks, true);
@@ -92,24 +105,29 @@ class WebhookService
             }
 
             foreach (array_unique($webhooksMarkedForDeletion) as $webhookId) {
-                $this->removeCurrentWebhook($webhookId);
+                $this->removeCurrentWebhook($webhookId, $headers);
             }
 
-            if ($correctWebhook) return $this->updateCurrentWebhook($correctWebhook, self::TARGET_EVENT_IDS, $webhookUrl);
+            $data = [
+                'event_ids'       => self::TARGET_EVENT_IDS,
+                'request_headers' => json_encode(['token' => $webhookToken]),
+                'request_method'  => 'POST',
+                'url'             => $webhookUrl,
+                'is_active'       => true,
+            ];
+            if ($correctWebhook) return $this->updateCurrentWebhook($correctWebhook, $data, $headers);
 
-            return $this->createNewWebhook(self::TARGET_EVENT_IDS, $webhookUrl);
+            return $this->createNewWebhook($data + ['register_me' => true], $headers);
         } catch (\Exception $e) {
             Logger::error('خطا در تنظیم وبهوک: ' . $e->getMessage());
             return false;
         }
     }
 
-    private function fetchWebhooks()
+    private function fetchWebhooks(array $headers)
     {
-        $header = ['Authorization' => 'Bearer ' . $this->basalamToken];
-
         try {
-            $response = $this->apiService->get(Endpoints::WEBHOOKS, $header);
+            $response = $this->apiService->get(Endpoints::WEBHOOKS, $headers);
         } catch (\Exception $e) {
             Logger::error('خطا در دریافت لیست وبهوک‌ها: ' . $e->getMessage());
             return null;
@@ -120,21 +138,10 @@ class WebhookService
         return null;
     }
 
-    private function createNewWebhook($eventIds, $webhookUrl)
+    private function createNewWebhook(array $data, array $headers)
     {
-        $header = ['Authorization' => 'Bearer ' . $this->basalamToken];
-
-        $data = [
-            'event_ids'       => array_values($eventIds),
-            'request_headers' => json_encode(['token' => $this->webhookToken]),
-            'request_method'  => 'POST',
-            'url'             => $webhookUrl,
-            'is_active'       => true,
-            'register_me'     => true,
-        ];
-
         try {
-            $response = $this->apiService->post(Endpoints::WEBHOOKS, $data, $header);
+            $response = $this->apiService->post(Endpoints::WEBHOOKS, $data, $headers);
         } catch (\Exception $e) {
             Logger::error('خطا در ساخت وبهوک جدید: ' . $e->getMessage());
             return false;
@@ -144,22 +151,12 @@ class WebhookService
         else return false;
     }
 
-    private function updateCurrentWebhook($webhookId, $eventIds, $webhookUrl)
+    private function updateCurrentWebhook($webhookId, array $data, array $headers)
     {
-        $header = ['Authorization' => 'Bearer ' . $this->basalamToken];
-
-        $data = [
-            'event_ids'       => array_values($eventIds),
-            'request_headers' => json_encode(['token' => $this->webhookToken]),
-            'request_method'  => 'POST',
-            'url'             => $webhookUrl,
-            'is_active'       => true,
-        ];
-
         $updateWebhookUrl = Endpoints::WEBHOOKS . '/' . $webhookId;
 
         try {
-            $response = $this->apiService->patch($updateWebhookUrl, $data, $header);
+            $response = $this->apiService->patch($updateWebhookUrl, $data, $headers);
         } catch (\Exception $e) {
             Logger::error('خطا در بروزرسانی وبهوک: ' . $e->getMessage());
             return false;
@@ -169,13 +166,12 @@ class WebhookService
         else return false;
     }
 
-    private function removeCurrentWebhook($webhookId)
+    private function removeCurrentWebhook($webhookId, array $headers)
     {
         $deleteWebhookUrl = Endpoints::WEBHOOKS . '/' . $webhookId;
-        $header = ['Authorization' => 'Bearer ' . $this->basalamToken];
 
         try {
-            $response = $this->apiService->delete($deleteWebhookUrl, $header);
+            $response = $this->apiService->delete($deleteWebhookUrl, $headers);
         } catch (\Exception $e) {
             Logger::error('خطا در حذف وبهوک: ' . $e->getMessage());
             return false;

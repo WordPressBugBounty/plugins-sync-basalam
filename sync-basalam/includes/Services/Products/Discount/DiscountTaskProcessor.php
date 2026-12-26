@@ -2,6 +2,9 @@
 
 namespace SyncBasalam\Services\Products\Discount;
 
+use SyncBasalam\Migration\Attempt;
+use SyncBasalam\Migration\WriterBlocked;
+
 use SyncBasalam\JobManager;
 use SyncBasalam\Admin\Settings\SettingsConfig;
 use SyncBasalam\Services\Products\ProductConnection;
@@ -28,6 +31,15 @@ class DiscountTaskProcessor
     }
 
     public function processDiscountTasks()
+    {
+        try {
+            return Attempt::withWriter(fn () => $this->runDiscountTasks());
+        } catch (WriterBlocked $blocked) {
+            return;
+        }
+    }
+
+    private function runDiscountTasks(): void
     {
         $job = $this->jobManager->getJob(['job_type' => 'sync_basalam_discount_tasks', 'status' => 'pending']);
 
@@ -179,6 +191,15 @@ class DiscountTaskProcessor
     }
 
     public function handleProductDiscount($productId)
+    {
+        try {
+            return Attempt::withWriter(fn () => $this->scheduleProductDiscount($productId));
+        } catch (WriterBlocked $blocked) {
+            return;
+        }
+    }
+
+    private function scheduleProductDiscount($productId)
     {
         $priceField = $this->settingsAccessor->getSettings(SettingsConfig::PRODUCT_PRICE_FIELD);
 

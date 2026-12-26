@@ -2,6 +2,8 @@
 
 namespace SyncBasalam\Admin\Order;
 
+use SyncBasalam\Migration\Attempt;
+use SyncBasalam\Migration\WriterBlocked;
 use SyncBasalam\Services\Orders\OrderManager;
 use SyncBasalam\Services\Orders\OrderStockReview;
 use SyncBasalam\Utilities\OrderManagerUtilities;
@@ -48,6 +50,8 @@ final class BasalamOrderActions
             if (!OrderManager::reconcileStatus($invoiceId, (int) $order->get_id())) {
                 $order->add_order_note('وضعیت سفارش در باسلام بررسی شد؛ وضعیت ووکامرس تغییر نکرد.');
             }
+        } catch (WriterBlocked $blocked) {
+            self::reportPaused($blocked);
         } catch (\Throwable $error) {
             $order->add_order_note('بررسی وضعیت سفارش از باسلام انجام نشد. دوباره تلاش کنید.');
         }
@@ -67,9 +71,17 @@ final class BasalamOrderActions
     {
         try {
             OrderStockReview::resolve((int) $order->get_id(), $reduce);
+        } catch (WriterBlocked $blocked) {
+            self::reportPaused($blocked);
         } catch (\Throwable $error) {
             $order->add_order_note('بررسی موجودی سفارش کامل نشد. ' . $error->getMessage());
         }
+    }
+
+    private static function reportPaused(WriterBlocked $blocked): void
+    {
+        $response = $blocked->response();
+        wp_die(esc_html($response['message']), '', ['response' => $response['status'], 'back_link' => true]);
     }
 
     public static function linkItems(int $orderId): void
@@ -78,6 +90,17 @@ final class BasalamOrderActions
         if (!is_array($links) || !current_user_can('edit_shop_order', $orderId)) {
             return;
         }
+        try {
+            Attempt::withWriter(static fn () => self::linkOrderItems($orderId, $links));
+        } catch (WriterBlocked $blocked) {
+            if (class_exists('WC_Admin_Meta_Boxes')) {
+                \WC_Admin_Meta_Boxes::add_error($blocked->getMessage());
+            }
+        }
+    }
+
+    private static function linkOrderItems(int $orderId, array $links): void
+    {
         $order = wc_get_order($orderId);
         global $wpdb;
         if (!$order instanceof \WC_Order || !OrderManagerUtilities::getInvoiceId($wpdb, $orderId)) {

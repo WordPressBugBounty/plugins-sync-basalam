@@ -17,6 +17,7 @@ use SyncBasalam\Migrations\Versions\Migration_1_10_6;
 use SyncBasalam\Migrations\Versions\Migration_1_10_8;
 use SyncBasalam\Migrations\Versions\Migration_1_10_25;
 use SyncBasalam\Migrations\Versions\Migration_1_10_52;
+use SyncBasalam\Migrations\Versions\Migration_1_10_61;
 
 defined('ABSPATH') || exit;
 
@@ -42,6 +43,7 @@ class MigrationManager
             '1.10.8' => new Migration_1_10_8(),
             '1.10.25' => new Migration_1_10_25(),
             Migration_1_10_52::VERSION => new Migration_1_10_52(),
+            Migration_1_10_61::VERSION => new Migration_1_10_61(),
         ];
     }
 
@@ -49,6 +51,9 @@ class MigrationManager
     {
         $lastAppliedVersion = $currentVersion;
         foreach ($this->migrations as $version => $migration) {
+            if (version_compare($version, $newVersion, '>')) {
+                break;
+            }
             if (!version_compare($currentVersion, $version, '<')) {
                 continue;
             }

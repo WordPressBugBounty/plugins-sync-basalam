@@ -9,7 +9,7 @@ use SyncBasalam\Config\Endpoints;
 use SyncBasalam\Services\ApiServiceManager;
 use SyncBasalam\Jobs\Exceptions\RetryableException;
 use SyncBasalam\Jobs\Exceptions\NonRetryableException;
-use SyncBasalam\Utilities\ProductMetaKey;
+use SyncBasalam\Migration\Attempt;
 use SyncBasalam\Services\VendorSyncPolicy;
 
 defined('ABSPATH') || exit;
@@ -123,78 +123,82 @@ class CreateSingleProductService
         $responseData = json_decode($request['body'], true);
         if (isset($responseData['id'])) {
             ProductOwnership::rememberCreated($responseData['id'], $vendorId);
-            if (isset($responseData['variants'])) {
-                $product = wc_get_product($productId);
+            $product = isset($responseData['variants']) ? wc_get_product($productId) : null;
+            $variationMapping = [];
+            $variationIds = [];
+            if ($product && $product->is_type('variable')) {
+                $variationIds = $product->get_children();
+                $wcVariations = [];
+                $attributes = $product->get_attributes();
 
-                if ($product && $product->is_type('variable')) {
-                    $wcVariations = [];
-                    $attributes = $product->get_attributes();
+                foreach ($variationIds as $variationId) {
+                    $variation = wc_get_product($variationId);
+                    $attributeValues = [];
 
-                    foreach ($product->get_children() as $variationId) {
-                        $variation = wc_get_product($variationId);
-                        $attributeValues = [];
+                    foreach ($attributes as $attributeName => $attribute) {
+                        if ($attribute->get_variation()) {
+                            $cleanAttributeName = str_replace('attribute_', '', $attributeName);
+                            $value = $variation->get_attribute($cleanAttributeName);
 
-                        foreach ($attributes as $attributeName => $attribute) {
-                            if ($attribute->get_variation()) {
-                                $cleanAttributeName = str_replace('attribute_', '', $attributeName);
-                                $value = $variation->get_attribute($cleanAttributeName);
+                            $value = urldecode($value);
+                            $value = trim($value);
+                            $value = mb_strtolower($value, 'UTF-8');
+                            $value = str_replace(['ي', 'ك'], ['ی', 'ک'], $value);
+                            $value = str_replace(['-', '_', '–', '—'], ' ', $value);
+                            $value = preg_replace('/\s+/', ' ', $value);
 
-                                $value = urldecode($value);
-                                $value = trim($value);
-                                $value = mb_strtolower($value, 'UTF-8');
-                                $value = str_replace(['ي', 'ك'], ['ی', 'ک'], $value);
-                                $value = str_replace(['-', '_', '–', '—'], ' ', $value);
-                                $value = preg_replace('/\s+/', ' ', $value);
-
-                                if (!empty($value)) {
-                                    $attributeValues[] = $value;
-                                }
+                            if (!empty($value)) {
+                                $attributeValues[] = $value;
                             }
                         }
-
-                        if (!empty($attributeValues)) {
-                            $key = implode("_", $attributeValues);
-                            $wcVariations[$key] = $variationId;
-                        }
                     }
 
-                    $syncBasalamVariations = [];
-                    foreach ($responseData['variants'] as $variant) {
-                        $attributeValues = [];
-                        if (!empty($variant['properties'])) {
-                            foreach ($variant['properties'] as $property) {
-                                $val = trim($property['value']['title']);
-                                $val = mb_strtolower($val, 'UTF-8');
-                                $val = str_replace(['ي', 'ك'], ['ی', 'ک'], $val);
-                                $val = str_replace(['-', '_', '–', '—'], ' ', $val);
-                                $val = preg_replace('/\s+/', ' ', $val);
-                                if (!empty($val)) {
-                                    $attributeValues[] = $val;
-                                }
+                    if (!empty($attributeValues)) {
+                        $key = implode("_", $attributeValues);
+                        $wcVariations[$key] = $variationId;
+                    }
+                }
+
+                $syncBasalamVariations = [];
+                foreach ($responseData['variants'] as $variant) {
+                    $attributeValues = [];
+                    if (!empty($variant['properties'])) {
+                        foreach ($variant['properties'] as $property) {
+                            $val = trim($property['value']['title']);
+                            $val = mb_strtolower($val, 'UTF-8');
+                            $val = str_replace(['ي', 'ك'], ['ی', 'ک'], $val);
+                            $val = str_replace(['-', '_', '–', '—'], ' ', $val);
+                            $val = preg_replace('/\s+/', ' ', $val);
+                            if (!empty($val)) {
+                                $attributeValues[] = $val;
                             }
                         }
-
-                        if (!empty($attributeValues)) {
-                            $key = implode("_", $attributeValues);
-                            $syncBasalamVariations[$key] = $variant['id'];
-                        }
                     }
 
-                    $variationMapping = [];
-                    foreach ($wcVariations as $key => $wcVarId) {
-                        if (isset($syncBasalamVariations[$key])) {
-                            $variationMapping[$wcVarId] = $syncBasalamVariations[$key];
-                            update_post_meta($wcVarId, 'sync_basalam_variation_id', $syncBasalamVariations[$key]);
-                        }
+                    if (!empty($attributeValues)) {
+                        $key = implode("_", $attributeValues);
+                        $syncBasalamVariations[$key] = $variant['id'];
                     }
+                }
 
-                    (new VariantService())->syncExpandedVariationIds($product, $responseData['variants']);
+                foreach ($wcVariations as $key => $variationId) {
+                    if (isset($syncBasalamVariations[$key])) {
+                        $variationMapping[$variationId] = $syncBasalamVariations[$key];
+                    }
                 }
             }
 
-            update_post_meta($productId, ProductMetaKey::basalamProductId(), $responseData['id']);
-            update_post_meta($productId, ProductMetaKey::basalamProductStatus(), 2976);
-            update_post_meta($productId, ProductMetaKey::basalamProductSyncStatus(), 'synced');
+            ProductConnection::persistMetadata(array_merge([$productId], $variationIds), static function () use ($productId, $responseData, $product, $variationMapping) {
+                foreach ($variationMapping as $variationId => $remoteId) {
+                    Attempt::assertWriter();
+                    update_post_meta($variationId, 'sync_basalam_variation_id', $remoteId);
+                }
+                if ($product && $product->is_type('variable')) {
+                    Attempt::assertWriter();
+                    (new VariantService())->syncExpandedVariationIds($product, $responseData['variants']);
+                }
+                ProductConnection::setMappingMetadata($productId, $responseData['id']);
+            });
 
             $result = [
                 'success'     => true,

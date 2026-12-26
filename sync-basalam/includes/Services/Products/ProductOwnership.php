@@ -2,6 +2,8 @@
 
 namespace SyncBasalam\Services\Products;
 
+use SyncBasalam\Migration\Attempt;
+use SyncBasalam\Migration\WriterBlocked;
 use SyncBasalam\Admin\Settings\SettingsConfig;
 use SyncBasalam\Config\Endpoints;
 use SyncBasalam\Jobs\Exceptions\NonRetryableException;
@@ -90,6 +92,15 @@ class ProductOwnership
 
     /** Retain the rejected association, but let ordinary unconnected flows run. */
     public function forgetForeignConnection(int $wooProductId, bool $fetch = true): bool
+    {
+        try {
+            return Attempt::withWriter(fn () => $this->removeForeignConnection($wooProductId, $fetch));
+        } catch (WriterBlocked $blocked) {
+            return false;
+        }
+    }
+
+    private function removeForeignConnection(int $wooProductId, bool $fetch): bool
     {
         $vendorId = (int) syncBasalamSettings()->getSettings(SettingsConfig::VENDOR_ID);
         $key = ProductMetaKey::basalamProductId($vendorId);

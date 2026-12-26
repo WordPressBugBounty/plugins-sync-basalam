@@ -3,6 +3,7 @@
 namespace SyncBasalam\Admin\Product\elements\ProductList;
 
 use SyncBasalam\Admin\ProductService;
+use SyncBasalam\Migration\WriterBlocked;
 use SyncBasalam\Services\VendorSyncPolicy;
 
 defined('ABSPATH') || exit;
@@ -46,7 +47,11 @@ class Actions
         }
 
         if ($doaction === 'disconnect_basalam_product') {
-            ProductService::disconnectSelectedProducts($postIds);
+            try {
+                ProductService::disconnectSelectedProducts($postIds);
+            } catch (WriterBlocked $blocked) {
+                wp_die(esc_html($blocked->getMessage()), '', ['response' => 503, 'back_link' => true]);
+            }
             $redirectTo = add_query_arg('sync_basalam_disconnected_products');
         }
 

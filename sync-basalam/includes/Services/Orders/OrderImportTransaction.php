@@ -32,6 +32,8 @@ final class OrderImportTransaction
     public function begin(): void
     {
         $this->committed = false;
+        // Persistence checks must see a fence committed after the order transaction began.
+        $this->execute('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
         $this->execute('START TRANSACTION');
         $this->active = true;
         $this->execute('SAVEPOINT ' . self::SAVEPOINT);
@@ -94,7 +96,13 @@ final class OrderImportTransaction
         $canInvalidate = true;
         if ($this->active) {
             // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Transaction control; do not hide rollback failure.
-            $canInvalidate = $this->database->query('ROLLBACK') !== false;
+            try {
+                $canInvalidate = $this->database->query('ROLLBACK') !== false;
+            } catch (\mysqli_sql_exception $error) {
+                // A disconnected session has already rolled back. Restore
+                // hooks without masking the exception that interrupted the import.
+                $canInvalidate = false;
+            }
             $this->active = false;
             if (!$canInvalidate) {
                 Logger::error('Order import rollback failed: ' . $this->database->last_error);

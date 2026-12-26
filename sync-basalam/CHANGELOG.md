@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+## 1.10.62
+
+- Make migration starts and dashboard invitations available immediately to every eligible WooSalam store.
+- Migration starts with an explicit action by a store administrator and requires the Basalam booth owner's consent. Hamsalam 0.3.8 or newer is required.
+
+## 1.10.61
+
+- Store administrators can start a move from the WooSalam menu and approve it on Basalam's consent page. Hamsalam takes over products, the Basalam and WooCommerce connections and, when orders were synced, the writing of Basalam orders into WooCommerce. WooSalam is deactivated at the end.
+- New moves require Hamsalam 0.3.8 or later. WooSalam installs or updates Hamsalam from its signed release as needed.
+- New migrations and dashboard invitations open in stable vendor waves of 5%, 25%, and 100%. The WooSalam migration menu stays visible and shows each waiting vendor its start date. Setups and migrations already underway can continue. The `sync_basalam_migration_invitation_cap` filter can reduce dashboard invitations.
+- Salam Pay, SalamGate and WooSalam Pro no longer block the move, and nothing about them is shown. At the end of the move, WooSalam Pro and any other active plugin that requires WooSalam are deactivated before WooSalam, so none is left running without it.
+- Show the move's steps as a checklist on the start form: checking the store, installing or updating Hamsalam, activating it, preparing its connection and opening Basalam's consent page. Only the steps that apply are listed; each turns done with a check, and a failed step shows its error under it. Animation is off when the system asks for reduced motion.
+- While the move's checklist runs, the "Start moving to Hamsalam" button is not shown; it comes back when a step fails so the seller can try again, and when the page is restored from the browser history.
+- The "Move to Hamsalam" page shows only its own messages: admin notices of WordPress (update nags included), WooCommerce and other plugins are not shown there. Other admin pages are unchanged.
+
 ## 1.10.60 - 2026-12-19
 
 - Read Salam Pay session expiry in Tehran time, and verify that an expired link is unpaid before issuing a new one.

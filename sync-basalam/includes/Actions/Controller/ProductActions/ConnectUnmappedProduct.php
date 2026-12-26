@@ -5,6 +5,7 @@ namespace SyncBasalam\Actions\Controller\ProductActions;
 use SyncBasalam\Actions\Controller\ActionController;
 use SyncBasalam\Admin\Settings\SettingsManager;
 use SyncBasalam\JobManager;
+use SyncBasalam\Migration\WriterBlocked;
 use SyncBasalam\Services\Products\ConnectSingleProductService;
 use SyncBasalam\Services\Products\UnmappedProducts\UnmappedProductsManager;
 use SyncBasalam\Services\Products\UnmappedProducts\UnmappedProductsRepository;
@@ -52,6 +53,9 @@ class ConnectUnmappedProduct extends ActionController
 
         try {
             $connected = ConnectSingleProductService::connectProductById($wooProductId, (int) $row->basalam_product_id);
+        } catch (WriterBlocked $blocked) {
+            $response = $blocked->response();
+            wp_send_json_error($response, $response['status']);
         } catch (\SyncBasalam\Jobs\Exceptions\JobException $exception) {
             wp_send_json_error(['message' => $exception->getMessage()], $exception->shouldRetry() ? 503 : 409);
         } catch (\Exception $exception) {

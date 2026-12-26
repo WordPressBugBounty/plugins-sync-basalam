@@ -79,6 +79,7 @@ function sync_basalam_remove_all_plugin_data(): void
         $wpdb->prefix . 'sync_basalam_discount_tasks',
         $wpdb->prefix . 'sync_basalam_category_mappings',
         $wpdb->prefix . 'sync_basalam_job_manager',
+        $wpdb->prefix . 'sync_basalam_writer_leases',
         $wpdb->prefix . 'sync_basalam_unmapped_products',
         // Legacy tables from older naming/migrations.
         $wpdb->prefix . 'sync_basalam_uploaded_photo',

@@ -3,6 +3,7 @@
 namespace SyncBasalam\Admin\Announcement;
 
 use SyncBasalam\Admin\Components\AnnouncementComponents;
+use SyncBasalam\Admin\Pages\MigrationPage;
 use SyncBasalam\Admin\Pages\MonitoringPage;
 use SyncBasalam\Services\FetchAnnouncements;
 
@@ -22,7 +23,7 @@ class AnnouncementCenter
 
         // Its synchronous announcement fetch must not delay the embedded
         // monitoring dashboard. Announcements remain on other plugin pages.
-        if ($page === MonitoringPage::SLUG) return false;
+        if (in_array($page, [MonitoringPage::SLUG, MigrationPage::SLUG], true)) return false;
 
         if ($page === '' || !is_admin() || !current_user_can('manage_options') || !syncBasalamSettings()->hasToken()) {
             return false;

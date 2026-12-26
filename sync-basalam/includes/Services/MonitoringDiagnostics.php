@@ -63,7 +63,7 @@ class MonitoringDiagnostics
         $event['outcome'] = in_array($values['outcome'] ?? '', ['accepted', 'rejected', 'unknown'], true) ? $values['outcome'] : 'unknown';
         $allowed = ['ok', 'monitoring_invalid_command', 'monitoring_busy', 'monitoring_permission_inactive',
             'monitoring_permission_expired', 'monitoring_source_changed', 'monitoring_mapping_changed',
-            'monitoring_rate_limited', 'monitoring_update_failed'];
+            'monitoring_rate_limited', 'monitoring_update_failed', 'sync_basalam_writer_blocked'];
         $event['reason_code'] = in_array($values['reason_code'] ?? '', $allowed, true) ? $values['reason_code'] : 'monitoring_update_failed';
         if (count(self::$pending) < 50) self::$pending[] = $event;
         if (!self::$registered) {

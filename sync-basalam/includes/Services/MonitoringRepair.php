@@ -1,6 +1,7 @@
 <?php
 namespace SyncBasalam\Services;
 
+use SyncBasalam\Migration\WriterBlocked;
 use SyncBasalam\Services\Products\UpdateSingleProductService;
 
 defined('ABSPATH') || exit;
@@ -94,6 +95,9 @@ class MonitoringRepair
             $updater = $this->updater ?: new UpdateSingleProductService();
             $updater->updateMonitoringTarget($id, $item['basalam_product_id'], $payload);
             return ['success' => true, 'command_id' => $command['command_id'], 'woo_product_id' => $id];
+        } catch (WriterBlocked $blocked) {
+            $response = $blocked->response();
+            return new \WP_Error($response['error'], $response['message'], $response);
         } catch (\Throwable $error) {
             if ((int) $error->getCode() === 429) {
                 return new \WP_Error('monitoring_rate_limited', 'باسلام درخواست‌ها را محدود کرده است؛ اصلاح با فاصله دوباره بررسی می‌شود.', ['status' => 429]);

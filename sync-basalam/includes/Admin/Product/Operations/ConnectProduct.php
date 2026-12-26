@@ -7,6 +7,7 @@ use SyncBasalam\Services\Products\AutoConnectProducts;
 use SyncBasalam\JobManager;
 use SyncBasalam\Admin\Components\SingleProductPageComponents;
 use SyncBasalam\Admin\Settings\SettingsManager;
+use SyncBasalam\Migration\WriterBlocked;
 
 defined('ABSPATH') || exit;
 
@@ -45,6 +46,9 @@ class ConnectProduct
 
         try {
             $connect_status = ConnectSingleProductService::connectProductById($woo_product_id, $sync_basalam_product_id);
+        } catch (WriterBlocked $blocked) {
+            $response = $blocked->response();
+            return $response + ['status_code' => $response['status']];
         } catch (\SyncBasalam\Jobs\Exceptions\JobException $exception) {
             return [
                 'success' => false,

@@ -7,6 +7,7 @@ use SyncBasalam\Admin\Pages\HelpPage;
 use SyncBasalam\Admin\Pages\InfoPage;
 use SyncBasalam\Admin\Pages\LogsPage;
 use SyncBasalam\Admin\Pages\MainPage;
+use SyncBasalam\Admin\Pages\MigrationPage;
 use SyncBasalam\Admin\Pages\MonitoringPage;
 use SyncBasalam\Admin\Pages\OnboardingPage;
 use SyncBasalam\Admin\Pages\UnsyncedProductsPage;
@@ -47,6 +48,14 @@ class Pages
             [new MainPage(), 'render']
         );
 
+        add_submenu_page(
+            'sync_basalam',
+            'انتقال به همسلام',
+            'انتقال به همسلام',
+            'manage_options',
+            MigrationPage::SLUG,
+            [new MigrationPage(), 'render']
+        );
         add_submenu_page(
             'sync_basalam',
             'پایشگر',

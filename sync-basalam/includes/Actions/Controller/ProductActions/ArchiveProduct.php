@@ -4,6 +4,7 @@ namespace SyncBasalam\Actions\Controller\ProductActions;
 
 use SyncBasalam\Admin\Product\ProductOperations;
 use SyncBasalam\Actions\Controller\ActionController;
+use SyncBasalam\Migration\WriterBlocked;
 
 defined('ABSPATH') || exit;
 class ArchiveProduct extends ActionController
@@ -20,6 +21,9 @@ class ArchiveProduct extends ActionController
 
         try {
             $result = $productOperations->archiveExistProduct($productId);
+        } catch (WriterBlocked $blocked) {
+            $response = $blocked->response();
+            wp_send_json_error($response, $response['status']);
         } catch (\Exception $e) {
             wp_send_json_error(['message' => $e->getMessage()], 500);
         }

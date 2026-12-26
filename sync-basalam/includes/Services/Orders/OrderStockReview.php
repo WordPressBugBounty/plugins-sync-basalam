@@ -2,6 +2,8 @@
 
 namespace SyncBasalam\Services\Orders;
 
+use SyncBasalam\Migration\Attempt;
+
 defined('ABSPATH') || exit;
 
 final class OrderStockReview
@@ -31,6 +33,11 @@ final class OrderStockReview
     }
 
     public static function resolve(int $orderId, bool $reduce): void
+    {
+        Attempt::withWriter(static fn () => self::resolveReview($orderId, $reduce));
+    }
+
+    private static function resolveReview(int $orderId, bool $reduce): void
     {
         global $wpdb;
         $lock = 'sync_basalam_stock_review_' . $orderId;
