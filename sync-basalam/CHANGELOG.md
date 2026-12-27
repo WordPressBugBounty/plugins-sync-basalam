@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 1.10.63
+
+- Explain what moving to Hamsalam adds, what transfers automatically, and show the introduction video from hamsalam.ir.
+- Show the automatic migration invitation at most once every three days per WordPress account. The invitation can be dismissed permanently without removing the migration page.
+
 ## 1.10.62
 
 - Make migration starts and dashboard invitations available immediately to every eligible WooSalam store.

@@ -157,23 +157,29 @@
 
   launcher.setAttribute('aria-haspopup', 'dialog');
   launcher.setAttribute('aria-controls', dialog.id);
-  const promotionKey = `woosalam-migration-seen:${dialog.dataset.promotionUser}`;
+  const video = dialog.querySelector('video');
+  const dismissForm = dialog.querySelector('[data-woosalam-migration-dismiss]');
+  let dismissed = false;
+  let openedManually = false;
+
+  function openPromotion() {
+    dialog.showModal();
+    if (video?.preload === 'none') {
+      video.preload = 'metadata';
+    }
+  }
 
   launcher.addEventListener('click', (event) => {
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
       return;
     }
     event.preventDefault();
-    dialog.showModal();
-    try {
-      window.sessionStorage.setItem(promotionKey, '1');
-    } catch {
-      // The launcher also works when session storage is unavailable.
-    }
+    openedManually = true;
+    openPromotion();
   });
 
   function animateClose(event) {
-    event.preventDefault();
+    event?.preventDefault();
     if (dialog.classList.contains('is-closing')) {
       return;
     }
@@ -192,19 +198,77 @@
     }
   }
 
+  function removeLauncher(restoreFocus) {
+    (launcher.closest('.woosalam-migration-entry') || launcher).remove();
+    if (restoreFocus) {
+      const content = document.getElementById('wpbody-content');
+      if (content) {
+        if (!content.hasAttribute('tabindex')) {
+          content.setAttribute('tabindex', '-1');
+        }
+        content.focus({ preventScroll: true });
+      }
+    }
+  }
+
+  dismissForm?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const button = dismissForm.querySelector('button[type="submit"]');
+    const error = dismissForm.querySelector('[data-dismiss-error]');
+    if (button.getAttribute('aria-busy') === 'true') {
+      return;
+    }
+    button.setAttribute('aria-busy', 'true');
+    button.setAttribute('aria-disabled', 'true');
+    error.hidden = true;
+    try {
+      const response = await fetch(dismissForm.getAttribute('action'), {
+        method: 'POST',
+        credentials: 'same-origin',
+        body: new URLSearchParams(new FormData(dismissForm)),
+      });
+      if (!response.ok || !(await response.json()).success) {
+        throw new Error('Dismissal was not saved');
+      }
+      dismissed = true;
+      if (dialog.open) {
+        animateClose();
+      } else {
+        removeLauncher(document.activeElement === launcher);
+      }
+    } catch {
+      error.hidden = false;
+      error.textContent = 'ذخیره نشد. دوباره تلاش کنید.';
+    } finally {
+      button.removeAttribute('aria-busy');
+      button.removeAttribute('aria-disabled');
+    }
+  });
+
   dialog.addEventListener('cancel', animateClose);
   dialog.querySelector('form[method="dialog"]').addEventListener('submit', animateClose);
   dialog.addEventListener('close', () => {
     dialog.classList.remove('is-closing');
-    launcher.focus({ preventScroll: true });
+    video?.pause();
+    if (dismissed) {
+      removeLauncher(true);
+    } else {
+      launcher.focus({ preventScroll: true });
+    }
   });
 
-  try {
-    if (!document.querySelector('dialog[open]') && !window.sessionStorage.getItem(promotionKey)) {
-      window.sessionStorage.setItem(promotionKey, '1');
-      dialog.showModal();
-    }
-  } catch {
-    // Skip automatic display when it cannot be recorded for this session.
+  if (dismissForm && dialog.dataset.autoShowNonce && !document.querySelector('dialog[open]')) {
+    fetch(dismissForm.getAttribute('action'), {
+      method: 'POST',
+      credentials: 'same-origin',
+      body: new URLSearchParams({ action: dialog.dataset.autoShowAction, _ajax_nonce: dialog.dataset.autoShowNonce }),
+    })
+      .then((response) => response.ok ? response.json() : null)
+      .then((result) => {
+        if (result?.success && result.data?.show && !openedManually && !dismissed && !document.querySelector('dialog[open]')) {
+          openPromotion();
+        }
+      })
+      .catch(() => { /* The manual launcher remains available if the server cannot save the display. */ });
   }
 })();

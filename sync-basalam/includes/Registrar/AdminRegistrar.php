@@ -62,6 +62,8 @@ class AdminRegistrar implements RegistrarInterface
         \add_action('admin_footer', [MigrationPage::class, 'renderHamsalamStartCompatibility']);
         \add_action('admin_init', [MigrationPage::class, 'registerHamsalamStartFallback']);
         \add_action('wp_ajax_' . MigrationPage::ACTION_START, [MigrationPage::class, 'ajaxStart']);
+        \add_action('wp_ajax_' . MigrationPage::ACTION_SHOW, [MigrationPage::class, 'ajaxShowPromotion']);
+        \add_action('wp_ajax_' . MigrationPage::ACTION_DISMISS, [MigrationPage::class, 'ajaxDismissPromotion']);
         \add_filter("script_loader_tag", [ChatWidget::class, "addTokenToWidgetScript"], 10, 3);
 
         // Admin Scripts & Styles

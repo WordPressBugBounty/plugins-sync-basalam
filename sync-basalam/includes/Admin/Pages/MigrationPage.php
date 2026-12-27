@@ -17,8 +17,12 @@ final class MigrationPage
 {
     public const SLUG = 'woosalam-migration';
     public const ACTION_START = 'woosalam_migration_start';
+    public const ACTION_SHOW = 'woosalam_migration_show';
+    public const ACTION_DISMISS = 'woosalam_migration_dismiss';
     public const TARGET_PLUGIN = HamsalamInstaller::PLUGIN;
     private const DISMISSED_OPTION = 'sync_basalam_dismiss_migration';
+    private const LAST_SHOWN_OPTION = 'sync_basalam_migration_last_shown';
+    private const PROMOTION_INTERVAL = 3 * DAY_IN_SECONDS;
     private const DOWNLOAD_URL = 'https://connect.hamsalam.ir/downloads/hamsalam-for-woocommerce.zip';
     /**
      * The checklist the start form shows, in the order the steps run. Each answer of
@@ -71,10 +75,14 @@ final class MigrationPage
 
     public static function showsPromotion(): bool
     {
-        if (!is_blog_admin()
-            || in_array($_GET['page'] ?? '', [self::SLUG, 'hamsalam-for-woocommerce'], true)
-            || !current_user_can('manage_options') || get_user_option(self::DISMISSED_OPTION)
-            || Readiness::runtimeBlockers()) {
+        return is_blog_admin()
+            && !in_array($_GET['page'] ?? '', [self::SLUG, 'hamsalam-for-woocommerce'], true)
+            && current_user_can('manage_options') && self::promotionIsEligible();
+    }
+
+    private static function promotionIsEligible(): bool
+    {
+        if (get_user_option(self::DISMISSED_OPTION) || Readiness::runtimeBlockers()) {
             return false;
         }
         try {
@@ -83,6 +91,11 @@ final class MigrationPage
         } catch (\RuntimeException $exception) {
             return false;
         }
+    }
+
+    private static function promotionIsDue(int $userId, int $now): bool
+    {
+        return (int) get_user_option(self::LAST_SHOWN_OPTION, $userId) <= $now - self::PROMOTION_INTERVAL;
     }
 
     public static function renderPromotionLauncher(): void
@@ -106,7 +119,53 @@ final class MigrationPage
             return;
         }
         $canStartHamsalam = self::canPrepare();
+        $autoShow = self::promotionIsDue(get_current_user_id(), time());
         require dirname(__DIR__, 3) . '/templates/admin/MigrationPrompt.php';
+    }
+
+    private static function authorizePromotionAction(string $action): void
+    {
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+            wp_send_json_error([], 405);
+        }
+        check_ajax_referer($action);
+        if (!current_user_can('manage_options')) {
+            wp_send_json_error([], 403);
+        }
+    }
+
+    public static function ajaxShowPromotion(): void
+    {
+        self::authorizePromotionAction(self::ACTION_SHOW);
+        $userId = get_current_user_id();
+        $locks = new LockManager();
+        $lock = LockManager::name('migration-promotion:' . $userId);
+        if (!$locks->acquireNamedLock($lock)) {
+            wp_send_json_success(['show' => false]);
+        }
+
+        try {
+            // Another tab may have claimed the prompt after this request loaded the user's metadata.
+            wp_cache_delete($userId, 'user_meta');
+            $now = time();
+            $show = self::promotionIsDue($userId, $now) && self::promotionIsEligible()
+                && (bool) update_user_option($userId, self::LAST_SHOWN_OPTION, $now);
+        } finally {
+            $locks->releaseNamedLock($lock);
+        }
+        wp_send_json_success(['show' => $show]);
+    }
+
+    public static function ajaxDismissPromotion(): void
+    {
+        self::authorizePromotionAction(self::ACTION_DISMISS);
+
+        $userId = get_current_user_id();
+        if (!update_user_option($userId, self::DISMISSED_OPTION, '1')
+            && !get_user_option(self::DISMISSED_OPTION, $userId)) {
+            wp_send_json_error([], 500);
+        }
+        wp_send_json_success([]);
     }
 
     private static function hamsalamStartHook(): ?string
