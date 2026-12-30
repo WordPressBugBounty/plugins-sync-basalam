@@ -13,12 +13,13 @@ use SyncBasalam\Registrar\ProductRegistrar;
 use SyncBasalam\Registrar\QueueRegistrar;
 use SyncBasalam\Services\Api\CircuitBreaker;
 use SyncBasalam\Services\FetchVersionDetail;
+use SyncBasalam\Services\WebhookService;
 
 defined('ABSPATH') || exit;
 
 class Plugin
 {
-    public const VERSION = '1.10.63';
+    public const VERSION = '1.10.64';
 
     public function __construct()
     {
@@ -46,6 +47,15 @@ class Plugin
 
             $fetchVersionDetail = new FetchVersionDetail(self::VERSION);
             $fetchVersionDetail->checkForceUpdate();
+
+            // A store reactivated before this fix is fenced as completed; heal it and restore the webhook.
+            try {
+                if (Attempt::reopenAfterReactivation()) {
+                    WebhookService::onActivation();
+                }
+            } catch (\Exception $e) {
+                // Fence busy or state unreadable: writers stay fenced; the next activation retries.
+            }
 
             try {
                 Attempt::withWriter(static function () {

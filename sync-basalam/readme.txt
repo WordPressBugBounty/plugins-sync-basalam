@@ -4,7 +4,7 @@ Tags: woocommerce, basalam, woosalam, integration
 Requires at least: 6.0  
 Tested up to: 7.0
 Requires PHP: 7.4 
-Stable tag: 1.10.63
+Stable tag: 1.10.64
 License: GPL-2.0-or-later  
 License URI: https://www.gnu.org/licenses/gpl-2.0.html  
 
@@ -146,6 +146,9 @@ API calls use HTTPS. Authenticated operations use the configured account and che
 1. تنظیمات اولیه افزونه در وردپرس
 
 == Changelog ==
+
+= 1.10.64 =
+* اگر پس از انتقال کامل به همسلام، ووسلام دوباره فعال شود، همگام‌سازی و کارهای مانده در صف از سر گرفته می‌شوند و وب‌هوک سفارش‌های باسلام دوباره تنظیم می‌شود.
 
 = 1.10.63 =
 * مدال و صفحهٔ انتقال، تفاوت ووسلام با همسلام و مواردی را که منتقل می‌شوند توضیح می‌دهند و ویدیوی معرفی را از سایت همسلام پخش می‌کنند.

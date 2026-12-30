@@ -49,6 +49,10 @@ final class Attempt
         if ($state['phase'] !== 'started') {
             unset($state['expiry']);
         }
+        // A completed move whose source plugin is active again is a resumed one.
+        if ($state['phase'] === 'completed' && self::sourceActive()) {
+            $state['phase'] = 'resumed';
+        }
         return $state;
     }
 
@@ -220,6 +224,35 @@ final class Attempt
             }
             $state['phase'] = 'completed';
             return $state;
+        });
+    }
+
+    /**
+     * Persist the resumed state after WooSalam is activated again. The activation hook
+     * passes true because active_plugins does not list the plugin yet; every other caller
+     * must see the source plugin active, so a request outliving deactivation cannot open the fence.
+     */
+    public static function reopenAfterReactivation(bool $activating = false): bool
+    {
+        $completed = static function (): bool {
+            $raw = maybe_unserialize(AtomicOptionStore::read(self::OPTION));
+            return is_array($raw) && ($raw['phase'] ?? null) === 'completed';
+        };
+        // Do not wait for the lock of a cutover that is still running.
+        if (!$completed()) {
+            return false;
+        }
+        return self::underLock(static function (string $lock) use ($activating, $completed): bool {
+            if (!$completed()) {
+                return false;
+            }
+            if (!$activating && !self::sourceActive()) {
+                return false;
+            }
+            $state = self::current();
+            $state['phase'] = 'resumed';
+            self::save($state, $lock);
+            return true;
         });
     }
 

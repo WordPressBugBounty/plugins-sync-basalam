@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.10.64
+
+- Reactivating WooSalam after a completed move resumes synchronization: queued jobs run again and the Basalam order webhook is restored. Hamsalam, if active, stays active and is not modified.
+
 ## 1.10.63
 
 - Explain what moving to Hamsalam adds, what transfers automatically, and show the introduction video from hamsalam.ir.

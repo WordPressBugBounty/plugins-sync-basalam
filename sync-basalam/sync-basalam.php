@@ -6,6 +6,7 @@ use SyncBasalam\Activator;
 use SyncBasalam\JobsRunner;
 use SyncBasalam\Infrastructure\Container\AppServiceProvider;
 use SyncBasalam\Infrastructure\Container\Container;
+use SyncBasalam\Migration\Attempt;
 use SyncBasalam\Services\ForceUpdateGate;
 use SyncBasalam\Services\VendorSyncPolicy;
 use SyncBasalam\Services\ScheduledProductSync;
@@ -16,7 +17,7 @@ defined('ABSPATH') || exit;
 /**
  * Plugin Name: sync basalam | ووسلام
  * Description: با استفاده از پلاگین ووسلام  میتوایند تمامی محصولات ووکامرس را با یک کلیک به غرفه باسلامی خود اضافه کنید‌، همچنین تمامی سفارش باسلامی شما به سایت شما اضافه میگردد.
- * Version: 1.10.63
+ * Version: 1.10.64
  * Author: Woosalam Dev
  * Author URI: https://hamsalam.ir/wp
  * Plugin URI: https://hamsalam.ir/wp
@@ -34,6 +35,14 @@ add_action('admin_init', [$asyncWorkerProtection, 'ensureInstalled']);
 register_activation_hook(__FILE__, [$asyncWorkerProtection, 'activate']);
 
 register_activation_hook(__FILE__, 'syncBasalamActivatePlugin');
+// Reopen the writer fence before the webhook reconciliation below asks for admission.
+register_activation_hook(__FILE__, static function (): void {
+    try {
+        Attempt::reopenAfterReactivation(true);
+    } catch (\Exception $e) {
+        // Fence busy or state unreadable: writers stay fenced; a later activation or update retries.
+    }
+});
 register_activation_hook(__FILE__, [\SyncBasalam\Services\WebhookService::class, 'onActivation']);
 register_deactivation_hook(__FILE__, 'syncBasalamDeactivatePlugin');
 
