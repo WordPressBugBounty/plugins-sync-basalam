@@ -89,14 +89,19 @@ class SimpleProductHandler implements ProductDataHandlerInterface
         return $calculatedStock;
     }
 
-    public function getWeight($product): ?int
+    /**
+     * Net weight in grams, to Basalam's 0.001 g minimum. Basalam accepts
+     * decimals and compares this value with the gold weight, so it must not be
+     * cut to whole grams.
+     */
+    public function getWeight($product): ?float
     {
         if (empty($product->get_weight())) return $this->settings[SettingsConfig::DEFAULT_WEIGHT];
 
-        $weight = str_replace(',', '.', $product->get_weight());
+        $weight = floatval(str_replace(',', '.', $product->get_weight()));
         $weightUnit = get_option('woocommerce_weight_unit');
 
-        return ($weightUnit === 'kg') ? floatval($weight) * 1000 : floatval($weight);
+        return round(($weightUnit === 'kg') ? $weight * 1000 : $weight, 3);
     }
 
     public function getPackageWeight($product): int

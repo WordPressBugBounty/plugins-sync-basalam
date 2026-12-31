@@ -4,7 +4,7 @@ Tags: woocommerce, basalam, woosalam, integration
 Requires at least: 6.0  
 Tested up to: 7.0
 Requires PHP: 7.4 
-Stable tag: 1.10.64
+Stable tag: 1.10.65
 License: GPL-2.0-or-later  
 License URI: https://www.gnu.org/licenses/gpl-2.0.html  
 
@@ -146,6 +146,10 @@ API calls use HTTPS. Authenticated operations use the configured account and che
 1. تنظیمات اولیه افزونه در وردپرس
 
 == Changelog ==
+
+= 1.10.65 =
+* وزن اعشاری محصول کامل به باسلام ارسال می‌شود؛ خطای «وزن خالص محصول نباید کمتر از وزن طلاش باشه» برای محصولات طلا برطرف شد.
+* تا وقتی افزونه همسلام فعال است، ووسلام فعال نمی‌شود. ووسلامی که از قبل فعال است بدون تغییر کار می‌کند.
 
 = 1.10.64 =
 * اگر پس از انتقال کامل به همسلام، ووسلام دوباره فعال شود، همگام‌سازی و کارهای مانده در صف از سر گرفته می‌شوند و وب‌هوک سفارش‌های باسلام دوباره تنظیم می‌شود.

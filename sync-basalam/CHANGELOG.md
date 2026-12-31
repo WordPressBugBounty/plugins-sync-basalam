@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 1.10.65
+
+- Send the decimal net weight of a product to Basalam. Cutting it to whole grams (6.78 g became 6 g) made Basalam reject gold products with "net weight must not be less than the gold weight" (422).
+- WooSalam can no longer be activated while Hamsalam is active; the store administrator is asked to deactivate Hamsalam first. WooSalam that is already active keeps running, so moving to Hamsalam is unaffected.
+
 ## 1.10.64
 
 - Reactivating WooSalam after a completed move resumes synchronization: queued jobs run again and the Basalam order webhook is restored. Hamsalam, if active, stays active and is not modified.

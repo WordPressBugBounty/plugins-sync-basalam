@@ -17,7 +17,7 @@ defined('ABSPATH') || exit;
 /**
  * Plugin Name: sync basalam | ووسلام
  * Description: با استفاده از پلاگین ووسلام  میتوایند تمامی محصولات ووکامرس را با یک کلیک به غرفه باسلامی خود اضافه کنید‌، همچنین تمامی سفارش باسلامی شما به سایت شما اضافه میگردد.
- * Version: 1.10.64
+ * Version: 1.10.65
  * Author: Woosalam Dev
  * Author URI: https://hamsalam.ir/wp
  * Plugin URI: https://hamsalam.ir/wp
@@ -29,6 +29,9 @@ defined('ABSPATH') || exit;
  */
 
 require_once __DIR__ . '/vendor/autoload.php';
+
+// Must stay the first activation hook: a refused activation may not change anything.
+register_activation_hook(__FILE__, [\SyncBasalam\Migration\ActivationGuard::class, 'onActivation']);
 
 $asyncWorkerProtection = new \SyncBasalam\Services\AsyncWorkerProtection();
 add_action('admin_init', [$asyncWorkerProtection, 'ensureInstalled']);

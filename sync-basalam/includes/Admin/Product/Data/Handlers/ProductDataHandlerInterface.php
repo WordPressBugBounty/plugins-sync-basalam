@@ -13,7 +13,7 @@ interface ProductDataHandlerInterface
     public function getCategoryIds($product): array;
     public function getPrice($product): ?int;
     public function getStock($product): int;
-    public function getWeight($product): ?int;
+    public function getWeight($product): ?float;
     public function getPackageWeight($product): int;
     public function getMainPhoto($product): ?int;
     public function getGalleryPhotos($product): array;
